@@ -4,11 +4,17 @@
 
 输入与输出分辨率相同，采用 DLAA 模式。运动信息通过游戏实际绘制的几何重建，包含摄像机、模型和骨骼变化；不依赖游戏原有 TAA，也不使用屏幕图像估算的光流。
 
-[下载安装包](https://github.com/xureimu-bit/diva-native-dlss/releases) · [可调物理模组](https://github.com/xureimu-bit/diva-physics-timing)
+[简中一键安装包](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.1.0) · [单独下载 DLAA](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/v0.2.4) · [可调物理模组](https://github.com/xureimu-bit/diva-physics-timing)
 
 ## 安装
 
 需要 Windows x64、支持 DLSS 的 NVIDIA RTX 显卡与驱动，以及可加载 DLL 模组的 DivaModLoader / DMM。测试环境为 Direct3D 11。
+
+### 简中图形安装器
+
+先通过 DMM 安装 DivaModLoader 并完全退出游戏。完整解压 `Diva-Mods-Easy-Setup-1.1.0.zip`，双击 `Diva Mod Installer.exe`。安装器会查找 Steam 游戏目录，DLAA 和物理模组可独立选择，缺少 NVIDIA 运行库时会下载并校验。安装后刷新 DMM，勾选所需模组再启动游戏。[安装器源码](easy-setup/)
+
+### 手动安装 DLAA
 
 1. 完全退出游戏，下载 Release 中的 `DivaNativeDLSS-0.2.4.zip`，解压到游戏根目录。最终应有 `mods/Diva Native DLSS/DivaNativeDLSS.dll`。
 2. 从 [NVIDIA 官方 DLSS 仓库](https://github.com/NVIDIA/DLSS) 单独获取 `nvngx_dlss.dll`，放在游戏根目录，也就是游戏 EXE 所在目录。安装包不包含 NVIDIA 运行库。
@@ -77,5 +83,7 @@ cmake --build build --config Release
 项目自己的代码采用 [MIT](LICENSE)。MinHook、NVIDIA SDK 及运行库保留各自条款，见 [第三方声明](THIRD-PARTY-NOTICES.md)。游戏及 NVIDIA 商标属于其各自权利人，本项目为非官方模组。
 
 ## English
+
+The [Simplified Chinese GUI installer](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.1.0) offers separately selectable DLAA and physics modules for an existing DivaModLoader / DMM setup. Extract the entire ZIP and launch `Diva Mod Installer.exe`.
 
 Experimental full-resolution DLAA for Project DIVA Mega Mix+, tested with DMM PR56. Motion vectors are reconstructed from the game's transformed geometry rather than image optical flow. The game does not need built-in TAA. Copy the release into the game directory and separately obtain `nvngx_dlss.dll` from NVIDIA. F4 toggles DLAA, F5 visualizes motion vectors, F6 resets history. ReShade is optional; neural rendering and frame generation are not included. See the third-party notices for NVIDIA's separate SDK/runtime terms.

@@ -1,0 +1,559 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shell;
+using Forms = System.Windows.Forms;
+using Path = System.Windows.Shapes.Path;
+
+[assembly: AssemblyTitle("Diva Mod Installer")]
+[assembly: AssemblyDescription("简体中文模组安装器，适用于 Steam 版 Project DIVA Mega Mix+")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
+internal sealed class SetupEvent
+{
+    public string Code { get; set; }
+    public Dictionary<string, object> Data { get; set; }
+
+    public string Text(string key)
+    {
+        object value;
+        return Data != null && Data.TryGetValue(key, out value) ? Convert.ToString(value) : "";
+    }
+
+    public bool Flag(string key)
+    {
+        return string.Equals(Text(key), "True", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public int Count(string key)
+    {
+        int count;
+        return int.TryParse(Text(key), out count) ? count : 0;
+    }
+
+    public string FirstPath()
+    {
+        object value;
+        if (Data == null || !Data.TryGetValue("Installations", out value))
+            return "";
+        var paths = value as System.Collections.IList;
+        return paths != null && paths.Count > 0 ? Convert.ToString(paths[0]) : "";
+    }
+}
+
+internal sealed class SetupResult
+{
+    public int ExitCode;
+    public string Log;
+    public readonly List<SetupEvent> Events = new List<SetupEvent>();
+
+    public SetupEvent Last(string code)
+    {
+        return Events.FindLast(item => item.Code == code);
+    }
+}
+
+internal static class InstallerBackend
+{
+    private const string Prefix = "DIVA_GUI ";
+    private static readonly string PackageFolder = System.IO.Path.GetDirectoryName(typeof(InstallerBackend).Assembly.Location);
+    private static readonly string Script = System.IO.Path.Combine(PackageFolder, "Install.ps1");
+
+    public static Task<SetupResult> Run(string folder, string components, Action<SetupEvent> onEvent)
+    {
+        return Task.Run(() => RunProcess(folder, components, onEvent));
+    }
+
+    private static SetupResult RunProcess(string folder, string components, Action<SetupEvent> onEvent)
+    {
+        if (!File.Exists(Script))
+            throw new FileNotFoundException("请先解压整个安装包，再打开安装器。", Script);
+
+        var arguments = new StringBuilder("-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ");
+        arguments.Append(Quote(Script));
+        arguments.Append(components == null ? " -Inspect" : " -GuiOutput -Components " + components);
+        if (!string.IsNullOrEmpty(folder))
+            arguments.Append(" -GamePath ").Append(Quote(folder));
+
+        var encoding = new UTF8Encoding(false);
+        var info = new ProcessStartInfo {
+            FileName = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+                                             @"WindowsPowerShell\v1.0\powershell.exe"),
+            Arguments = arguments.ToString(),
+            WorkingDirectory = PackageFolder,
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = encoding,
+            StandardErrorEncoding = encoding
+        };
+
+        var result = new SetupResult();
+        var log = new StringBuilder();
+        var serializer = new JavaScriptSerializer();
+        using (var process = new Process { StartInfo = info })
+        {
+            process.OutputDataReceived += (sender, args) =>
+            {
+                if (args.Data == null)
+                    return;
+                if (args.Data.StartsWith(Prefix, StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        var message = serializer.Deserialize<SetupEvent>(args.Data.Substring(Prefix.Length));
+                        result.Events.Add(message);
+                        if (onEvent != null)
+                            onEvent(message);
+                        return;
+                    }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                }
+                lock (log) { log.AppendLine(args.Data); }
+            };
+            process.ErrorDataReceived += (sender, args) =>
+            {
+                if (!string.IsNullOrWhiteSpace(args.Data))
+                    lock (log) { log.AppendLine(args.Data); }
+            };
+
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            process.WaitForExit();
+            result.ExitCode = process.ExitCode;
+        }
+
+        result.Log = log.ToString();
+        return result;
+    }
+
+    private static string Quote(string path)
+    {
+        // Windows paths cannot contain double quotes. Double any ending backslash before the closing quote.
+        string withoutTrailingSlash = path.TrimEnd('\\');
+        return "\"" + withoutTrailingSlash + new string('\\', (path.Length - withoutTrailingSlash.Length) * 2) + "\"";
+    }
+}
+
+internal sealed class Installer
+{
+    private readonly Window window;
+    private readonly Button browse, primary, back, details, openFolder, close;
+    private readonly CheckBox dlaa, physics;
+    private readonly TextBlock headline, pathTitle, pathText, status, locationHelp, primaryText;
+    private readonly TextBlock dlaaDescription, finishTitle, finishInstructions, finishWarnings;
+    private readonly FrameworkElement setupPage, modules, finishPage, workingBar;
+    private readonly Path[] stepShapes;
+    private readonly TextBlock[] stepText;
+
+    private int page = 1;
+    private string gameFolder = "", suggestedFolder = "", message = "", log = "";
+    private string finishHeadline = "安装完成";
+    private bool validGame, detected, hasLoader, scanning = true, installing, defaultsSet;
+    private readonly Brush ink, pink, error, statusInk;
+
+    public Installer(Window window)
+    {
+        this.window = window;
+        ink = (Brush) window.Resources["Ink"];
+        pink = (Brush) window.Resources["Pink"];
+        error = new SolidColorBrush(Color.FromRgb(255, 187, 207));
+        statusInk = (Brush) window.Resources["StatusInk"];
+        Find<Image>("StageArt").Source = ReadArtwork("stage.png");
+        Find<Image>("DlaaArt").Source = ReadArtwork("dlaa-card.png");
+        Find<Image>("PhysicsArt").Source = ReadArtwork("physics-card.png");
+
+        browse = Find<Button>("BrowseButton");
+        primary = Find<Button>("PrimaryButton");
+        back = Find<Button>("BackButton");
+        details = Find<Button>("DetailsButton");
+        close = Find<Button>("CloseButton");
+        openFolder = Find<Button>("OpenFolderButton");
+        dlaa = Find<CheckBox>("DlaaBox");
+        physics = Find<CheckBox>("PhysicsBox");
+        pathTitle = Find<TextBlock>("PathTitle");
+        pathText = Find<TextBlock>("GamePathText");
+        status = Find<TextBlock>("Status");
+        locationHelp = Find<TextBlock>("LocationHelp");
+        headline = Find<TextBlock>("Headline");
+        primaryText = Find<TextBlock>("PrimaryText");
+        dlaaDescription = Find<TextBlock>("DlaaDescription");
+        finishTitle = Find<TextBlock>("FinishTitle");
+        finishInstructions = Find<TextBlock>("FinishInstructions");
+        finishWarnings = Find<TextBlock>("FinishWarnings");
+        setupPage = Find<FrameworkElement>("SetupPage");
+        modules = Find<FrameworkElement>("SelectModules");
+        finishPage = Find<FrameworkElement>("FinishPage");
+        workingBar = Find<FrameworkElement>("WorkingBar");
+        stepShapes = new[] { Find<Path>("StepPath1"), Find<Path>("StepPath2"), Find<Path>("StepPath3") };
+        stepText = new[] { Find<TextBlock>("StepText1"), Find<TextBlock>("StepText2"), Find<TextBlock>("StepText3") };
+
+        browse.Click += (sender, args) => Browse();
+        primary.Click += (sender, args) => Advance();
+        back.Click += (sender, args) => GoBack();
+        details.Click += (sender, args) => ShowDetails();
+        openFolder.Click += (sender, args) =>
+        {
+            try { Process.Start(new ProcessStartInfo(gameFolder) { UseShellExecute = true }); }
+            catch (Exception failure) { MessageBox.Show(window, failure.Message, "无法打开游戏目录"); }
+        };
+        dlaa.Checked += (sender, args) => Refresh();
+        dlaa.Unchecked += (sender, args) => Refresh();
+        physics.Checked += (sender, args) => Refresh();
+        physics.Unchecked += (sender, args) => Refresh();
+
+        Find<Button>("MinimizeButton").Click += (sender, args) => window.WindowState = WindowState.Minimized;
+        Find<Button>("MaximizeButton").Click += (sender, args) => ToggleMaximize();
+        close.Click += (sender, args) => window.Close();
+        Find<FrameworkElement>("TitleBar").MouseLeftButtonDown += (sender, args) =>
+        {
+            if (args.ClickCount == 2)
+                ToggleMaximize();
+            else if (window.WindowState == WindowState.Normal)
+                window.DragMove();
+        };
+        window.Closing += (sender, args) => args.Cancel = installing;
+        window.PreviewKeyDown += OnKeyDown;
+        window.Loaded += (sender, args) => Inspect(null, true);
+        Refresh();
+    }
+
+    private T Find<T>(string name) where T : class
+    {
+        return (T) window.FindName(name);
+    }
+
+    private static BitmapImage ReadArtwork(string name)
+    {
+        using (var stream = typeof(Installer).Assembly.GetManifestResourceStream(name))
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = stream;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+    }
+
+    private static void Show(UIElement element, bool visible)
+    {
+        element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Refresh()
+    {
+        bool busy = scanning || installing;
+        for (int i = 0; i < stepShapes.Length; i++)
+        {
+            bool active = i + 1 == page;
+            stepShapes[i].Fill = active ? pink : Brushes.White;
+            stepText[i].Foreground = active ? Brushes.White : ink;
+        }
+
+        headline.Text = page == 1 ? "选择游戏位置" : page == 2 ? "选择要安装的模组" : finishHeadline;
+        Show(setupPage, page != 3);
+        Show(finishPage, page == 3);
+        Show(modules, page == 2);
+        Show(locationHelp, page == 1);
+        Show(workingBar, installing);
+        Show(back, page != 3);
+        Show(details, page != 3 && !busy && !string.IsNullOrEmpty(log));
+
+        pathTitle.Text = scanning ? "正在检测 Steam 游戏" :
+                         validGame ? (detected ? "已检测到 Steam 版" : "已选择游戏目录") :
+                         suggestedFolder.Length > 0 ? "请选择 Steam 游戏目录" : "未检测到游戏目录";
+        pathText.Text = gameFolder.Length == 0 ? "请选择包含 DivaMegaMix.exe 的文件夹" :
+                        gameFolder.Length <= 54 ? gameFolder :
+                        "…\\" + System.IO.Path.GetFileName(gameFolder.TrimEnd('\\', '/'));
+        pathText.ToolTip = gameFolder;
+        status.Text = page == 3 ? "" : message.Length > 0 ? message :
+                      validGame && !hasLoader ? "请先用 DMM 安装 DivaModLoader，才能在游戏中加载模组。" : "";
+        status.Foreground = log.Length > 0 ? error : statusInk;
+        primaryText.Text = installing ? "正在安装" : page == 1 ? (validGame ? "下一步" : "选择目录") :
+                           page == 2 ? "开始安装" : "关闭";
+        AutomationProperties.SetName(primary, primaryText.Text);
+
+        browse.IsEnabled = !busy;
+        dlaa.IsEnabled = !busy;
+        physics.IsEnabled = !busy;
+        back.IsEnabled = !busy;
+        close.IsEnabled = !installing;
+        primary.IsEnabled = !busy && (page != 2 || (validGame &&
+                            (dlaa.IsChecked == true || physics.IsChecked == true)));
+    }
+
+    private async void Inspect(string folder, bool initial)
+    {
+        scanning = true;
+        log = message = "";
+        Refresh();
+        try
+        {
+            var result = await InstallerBackend.Run(folder, null, null);
+            var data = result.Last("inspection");
+            if (result.ExitCode != 0 || data == null)
+                throw new InvalidOperationException(result.Log.Trim());
+
+            gameFolder = data.Text("GamePath");
+            suggestedFolder = data.FirstPath();
+            validGame = data.Flag("Valid");
+            detected = data.Flag("Detected");
+            hasLoader = data.Flag("Loader");
+            if (!validGame && !string.IsNullOrEmpty(folder))
+                message = "此文件夹中找不到 DivaMegaMix.exe，请重新选择。";
+            else if (!validGame && suggestedFolder.Length > 0)
+                message = "检测到多个 Steam 安装目录，请选择要安装的游戏。";
+            if (!defaultsSet)
+            {
+                bool rtx = data.Flag("Rtx");
+                dlaa.IsChecked = rtx;
+                dlaaDescription.Text = rtx ? "原生分辨率抗锯齿 · 需要 RTX 显卡" : "未检测到 RTX · 默认不勾选";
+                defaultsSet = true;
+            }
+            page = validGame ? 2 : 1;
+        }
+        catch (Exception failure)
+        {
+            log = failure.ToString();
+            if (initial)
+                validGame = false;
+            message = "无法检测游戏目录。请确认已完整解压安装包，或手动选择目录。";
+        }
+        finally
+        {
+            scanning = false;
+            Refresh();
+        }
+    }
+
+    private void Browse()
+    {
+        if (scanning || installing)
+            return;
+        using (var dialog = new Forms.FolderBrowserDialog())
+        {
+            dialog.Description = "请选择包含 DivaMegaMix.exe 的游戏目录";
+            dialog.ShowNewFolderButton = false;
+            string start = validGame ? gameFolder : suggestedFolder;
+            if (Directory.Exists(start))
+                dialog.SelectedPath = start;
+            var owner = new FolderOwner(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+            if (dialog.ShowDialog(owner) == Forms.DialogResult.OK)
+                Inspect(dialog.SelectedPath, false);
+        }
+    }
+
+    private void Advance()
+    {
+        if (!primary.IsEnabled)
+            return;
+        if (page == 1)
+        {
+            if (validGame) { page = 2; Refresh(); }
+            else Browse();
+        }
+        else if (page == 2)
+            Install();
+        else
+            window.Close();
+    }
+
+    private void GoBack()
+    {
+        if (scanning || installing)
+            return;
+        if (page == 2)
+        {
+            page = 1;
+            message = log = "";
+            Refresh();
+        }
+        else
+            window.Close();
+    }
+
+    private void OnKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Escape)
+        {
+            args.Handled = true;
+            if (!args.IsRepeat) GoBack();
+        }
+        else if (args.Key == Key.Enter)
+        {
+            // Enter on a focused secondary button activates that button; the main action is the default everywhere else.
+            var focused = Keyboard.FocusedElement as Button;
+            if (focused != null && focused != primary)
+                return;
+            args.Handled = true;
+            if (!args.IsRepeat) Advance();
+        }
+    }
+
+    private async void Install()
+    {
+        bool installDlaa = dlaa.IsChecked == true;
+        bool installPhysics = physics.IsChecked == true;
+        if (!validGame || !(installDlaa || installPhysics) || installing || scanning)
+            return;
+
+        string components = installDlaa ? (installPhysics ? "Both" : "DLAA") : "Physics";
+        installing = true;
+        log = "";
+        message = "正在检查安装文件和游戏目录…";
+        Refresh();
+
+        try
+        {
+            var result = await InstallerBackend.Run(gameFolder, components, update =>
+            {
+                if (update.Code != "download" && update.Code != "copy")
+                    return;
+                window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!installing) return;
+                    message = update.Code == "download"
+                        ? "正在下载 NVIDIA DLSS 运行库（约 47 MiB），下载后会校验文件。"
+                        : "正在写入选中的模组…";
+                    Refresh();
+                }));
+            });
+
+            var success = result.Last("success");
+            if (result.ExitCode == 0 && success != null)
+            {
+                int added = success.Count("Added");
+                page = 3;
+                finishHeadline = added == 0 ? "所选模组已安装" : "安装完成";
+                finishTitle.Text = installDlaa ? (installPhysics ? "Diva Native DLSS · Diva Physics Timing" : "Diva Native DLSS")
+                                             : "Diva Physics Timing";
+                string instructions = "刷新 DMM，勾选模组，再从 DMM 启动游戏。";
+                if (installDlaa)
+                    instructions += "\n在 3D PV 中按 F4 切换 DLAA。";
+                if (success.Flag("Controls"))
+                    instructions += "\n在 ReShade 的插件页中可打开 Diva Physics Controls。";
+                else if (installPhysics)
+                    instructions += "\n物理设置可在模组目录的 physics.ini 中修改。";
+                finishInstructions.Text = instructions;
+                var warnings = new List<string>();
+                if (result.Last("loader_disabled") != null)
+                    warnings.Add("游戏配置已停用 DivaModLoader，请在启动前重新启用。");
+                if (result.Last("custom_addons") != null)
+                    warnings.Add("ReShade 使用自定义插件目录，物理面板需手动复制到该目录。");
+                finishWarnings.Text = string.Join("\n", warnings);
+                log = result.Log.Trim();
+            }
+            else
+            {
+                var failure = result.Last("error");
+                message = ErrorMessage(failure);
+                log = result.Log.Trim();
+                if (failure != null && log.Length == 0)
+                    log = failure.Text("Message");
+                if (failure != null && failure.Flag("RollbackFailed"))
+                    message = "安装中断，部分新增文件未能撤回。请先查看安装详情。";
+            }
+        }
+        catch (Exception failure)
+        {
+            message = "无法启动安装。请先解压整个安装包，再重试。";
+            log = failure.ToString();
+        }
+        finally
+        {
+            installing = false;
+            Refresh();
+            if (page == 3)
+                primary.Focus();
+        }
+    }
+
+    private static string ErrorMessage(SetupEvent failure)
+    {
+        switch (failure == null ? "" : failure.Text("Reason"))
+        {
+            case "game_running": return "请完全退出 Project DIVA Mega Mix+ 后重试。";
+            case "already_running": return "已有安装器正在处理这个游戏目录。";
+            case "invalid_game": return "此目录中找不到 DivaMegaMix.exe，请重新选择游戏目录。";
+            case "loader_missing": return "找不到 DivaModLoader。请通过 DMM 安装加载器，再点击重试。";
+            case "custom_mods": return "游戏使用自定义模组目录，请将安装包 payload\\mods 中的所选模组手动复制过去。";
+            case "target_blocked": return "安装目标被链接、文件或目录占用。请查看安装详情。";
+            case "missing_payload": return "安装包文件不完整，请重新解压整个 ZIP 后再试。";
+            case "different_version": return "已安装不同版本的同名模组。请先备份并移出旧版，再重试。";
+            case "download_failed": return "下载 NVIDIA 运行库失败。请检查网络后重试，或按说明手动安装。";
+            case "hash_failed": return "NVIDIA 运行库校验失败，请重新下载。";
+            default: return "安装中断，请查看安装详情后重试。";
+        }
+    }
+
+    private void ShowDetails()
+    {
+        var dialog = new Window {
+            Owner = window, Title = "安装详情", Width = 720, Height = 480,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            FontFamily = window.FontFamily
+        };
+        dialog.Content = new TextBox {
+            Text = log, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(12)
+        };
+        dialog.ShowDialog();
+    }
+
+    private void ToggleMaximize()
+    {
+        window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private sealed class FolderOwner : Forms.IWin32Window
+    {
+        public FolderOwner(IntPtr handle) { Handle = handle; }
+        public IntPtr Handle { get; private set; }
+    }
+
+    [STAThread]
+    public static int Main()
+    {
+        try
+        {
+            var app = new Application();
+            Window window;
+            using (var layout = Assembly.GetExecutingAssembly().GetManifestResourceStream("Installer.xaml"))
+                window = (Window) XamlReader.Load(layout);
+
+            var area = SystemParameters.WorkArea;
+            window.Width = Math.Min(1224, Math.Min(area.Width - 30, (area.Height - 36) * 1.5));
+            window.Height = window.Width / 1.5;
+            WindowChrome.SetWindowChrome(window, new WindowChrome {
+                CaptionHeight = 0, GlassFrameThickness = new Thickness(0),
+                ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0)
+            });
+            new Installer(window);
+            return app.Run(window);
+        }
+        catch (Exception failure)
+        {
+            MessageBox.Show("无法启动 DIVA 模组安装器。\n\n" + failure.GetBaseException().Message,
+                            "DIVA 模组安装器", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
+    }
+}
