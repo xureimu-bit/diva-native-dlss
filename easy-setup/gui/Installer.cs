@@ -20,8 +20,8 @@ using Path = System.Windows.Shapes.Path;
 [assembly: AssemblyTitle("Diva Mod Installer")]
 [assembly: AssemblyDescription("简体中文模组安装器，适用于 Steam 版 Project DIVA Mega Mix+")]
 [assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
-[assembly: AssemblyInformationalVersion("1.4.0-rc.1")]
+[assembly: AssemblyFileVersion("1.4.0.2")]
+[assembly: AssemblyInformationalVersion("1.4.0-rc.4")]
 
 internal sealed class SetupEvent
 {
@@ -79,12 +79,19 @@ internal static class InstallerBackend
         string mode = components == null ? " -Inspect" : " -GuiOutput -Components " + components;
         if (uninstall)
             mode += " -Uninstall";
+        else if (components != null && !string.IsNullOrEmpty(neuralRuntime))
+            mode += " -SkipInvalidNeuralRuntime";
         return Task.Run(() => RunProcess(folder, mode, onEvent, neuralRuntime));
     }
 
     public static Task<SetupResult> CheckStatus(string folder)
     {
         return Task.Run(() => RunProcess(folder, " -CheckStatus", null, null));
+    }
+
+    public static Task<SetupResult> CheckNeuralRuntime(string path)
+    {
+        return Task.Run(() => RunProcess(null, " -CheckNeuralRuntime", null, path));
     }
 
     private static SetupResult RunProcess(string folder, string mode, Action<SetupEvent> onEvent, string neuralRuntime)
@@ -179,11 +186,12 @@ internal sealed class Installer
 
     private int page = 1;
     private string gameFolder = "", suggestedFolder = "", message = "", log = "";
-    private string neuralRuntime = "";
+    private string neuralRuntime = "", selectedNeuralVersion = "", installedNeuralVersion = "";
     private string finishHeadline = "安装完成";
     private string backupFolder = "";
     private string neuralFileState = "missing";
-    private bool validGame, detected, hasLoader, scanning = true, installing, defaultsSet;
+    private string skippedNeural = "";
+    private bool validGame, detected, hasLoader, scanning = true, installing, checkingNeural, defaultsSet;
     private bool hasDlaa, hasPhysics, removing, uninstallFinished;
     private readonly Brush ink, pink, error, statusInk;
 
@@ -232,7 +240,11 @@ internal sealed class Installer
 
         browse.Click += (sender, args) => Browse();
         chooseNeural.Click += (sender, args) => PickNeuralRuntime();
-        clearNeural.Click += (sender, args) => { neuralRuntime = ""; message = log = ""; Refresh(); };
+        clearNeural.Click += (sender, args) =>
+        {
+            neuralRuntime = selectedNeuralVersion = skippedNeural = message = log = "";
+            Refresh();
+        };
         primary.Click += (sender, args) => Advance();
         back.Click += (sender, args) => GoBack();
         details.Click += (sender, args) => ShowDetails();
@@ -289,9 +301,11 @@ internal sealed class Installer
         element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private bool Busy { get { return scanning || installing || checkingNeural; } }
+
     private void Refresh()
     {
-        bool busy = scanning || installing;
+        bool busy = Busy;
         for (int i = 0; i < stepShapes.Length; i++)
         {
             bool active = i + 1 == page;
@@ -307,12 +321,14 @@ internal sealed class Installer
         Show(neuralPanel, page == 2 && dlaa.IsChecked == true);
         Show(clearNeural, neuralRuntime.Length > 0);
         bool repairNeural = neuralFileState == "invalid" || neuralFileState == "unreadable";
-        neuralSelection.Text = neuralRuntime.Length > 0 ? (repairNeural ? "已选文件，校验后备份并替换" : "已选文件，安装时校验") :
-            neuralFileState == "verified" ? "已校验游戏目录中的运行库" :
-            repairNeural ? "现有运行库校验失败，可选文件修复" : "导入 nvngx_dlssnr.dll 后可用";
+        neuralSelection.Text = checkingNeural ? "正在校验所选 DLL…" :
+            neuralRuntime.Length > 0 ? selectedNeuralVersion + (repairNeural ? " · 校验通过，可修复" : " · 校验通过") :
+            skippedNeural.Length > 0 ? "已跳过所选 DLL · 可以继续安装" :
+            neuralFileState == "verified" ? "已校验运行库 " + installedNeuralVersion :
+            repairNeural ? "现有运行库校验失败，可选文件修复" : "需要此功能时再选择 DLL";
         neuralSelection.ToolTip = neuralRuntime;
         Show(locationHelp, page == 1);
-        Show(workingBar, installing);
+        Show(workingBar, installing || checkingNeural);
         Show(back, page != 3);
         Show(uninstallButton, page == 2 && (hasDlaa || hasPhysics));
         uninstallButton.IsEnabled = !busy && ((hasDlaa && dlaa.IsChecked == true) || (hasPhysics && physics.IsChecked == true));
@@ -368,6 +384,7 @@ internal sealed class Installer
             detected = data.Flag("Detected");
             hasLoader = data.Flag("Loader");
             neuralFileState = data.Text("NeuralFileState");
+            installedNeuralVersion = data.Text("NeuralVersion");
             hasDlaa = data.Flag("HasDlaa");
             hasPhysics = data.Flag("HasPhysics");
             if (!validGame && !string.IsNullOrEmpty(folder))
@@ -399,7 +416,7 @@ internal sealed class Installer
 
     private void Browse()
     {
-        if (scanning || installing)
+        if (Busy)
             return;
         using (var dialog = new Forms.FolderBrowserDialog())
         {
@@ -414,7 +431,7 @@ internal sealed class Installer
         }
     }
 
-    private void PickNeuralRuntime()
+    private async void PickNeuralRuntime()
     {
         var picker = new Microsoft.Win32.OpenFileDialog {
             Title = "选择个人准备的神经渲染运行库",
@@ -423,10 +440,59 @@ internal sealed class Installer
             Multiselect = false
         };
         if (picker.ShowDialog(window) == true)
+            await CheckNeuralSelection(picker.FileName);
+    }
+
+    private async Task CheckNeuralSelection(string path)
+    {
+        neuralRuntime = selectedNeuralVersion = skippedNeural = log = "";
+        message = "正在校验所选 DLL…";
+        checkingNeural = true;
+        Refresh();
+        try
         {
-            neuralRuntime = picker.FileName;
-            message = log = "";
+            var result = await InstallerBackend.CheckNeuralRuntime(path);
+            var check = result.Last("neural_runtime_check");
+            if (result.ExitCode != 0 || check == null)
+                throw new InvalidOperationException(result.Log.Trim());
+
+            string state = check.Text("State");
+            if (state == "verified")
+            {
+                neuralRuntime = path;
+                selectedNeuralVersion = check.Text("Version");
+                message = "";
+            }
+            else
+            {
+                skippedNeural = state;
+                message = NeuralFileIssue(state) + "可以继续安装所选模组。";
+                log = NeuralFileIssue(state);
+                string sha256 = check.Text("Sha256");
+                if (sha256.Length > 0) log += "\n\n所选 DLL 的 SHA-256\n" + sha256;
+                log += "\n\n已验证的 nvngx_dlssnr.dll 适配版\n" + check.Text("SupportedRuntimes");
+            }
+        }
+        catch (Exception failure)
+        {
+            skippedNeural = "unreadable";
+            message = NeuralFileIssue(skippedNeural) + "可以继续安装所选模组。";
+            log = failure.Message;
+        }
+        finally
+        {
+            checkingNeural = false;
             Refresh();
+        }
+    }
+
+    private static string NeuralFileIssue(string state)
+    {
+        switch (state)
+        {
+            case "missing": return "找不到所选 DLL。";
+            case "invalid": return "所选 DLL 未通过神经渲染校验。";
+            default: return "无法校验所选 DLL。";
         }
     }
 
@@ -449,7 +515,7 @@ internal sealed class Installer
 
     private void GoBack()
     {
-        if (scanning || installing)
+        if (Busy)
             return;
         if (page == 2)
         {
@@ -483,7 +549,7 @@ internal sealed class Installer
     {
         bool installDlaa = !panelsOnly && dlaa.IsChecked == true && (!uninstall || hasDlaa);
         bool installPhysics = !panelsOnly && physics.IsChecked == true && (!uninstall || hasPhysics);
-        if (!validGame || !(panelsOnly || installDlaa || installPhysics) || installing || scanning)
+        if (!validGame || !(panelsOnly || installDlaa || installPhysics) || Busy)
             return;
 
         string selection = panelsOnly ? "Diva Mod Panels" : installDlaa ? (installPhysics ? "Diva Native DLSS · Diva Physics Timing" : "Diva Native DLSS")
@@ -540,12 +606,25 @@ internal sealed class Installer
                 finishTitle.Text = selection;
                 string instructions = "从 DMM 启动游戏，按 Ctrl+F8 打开模组面板。";
                 if (installDlaa)
-                    instructions += "\n在「神经渲染」页控制 DLAA 和内置神经渲染，在「调色」页预览画面。";
+                {
+                    installedNeuralVersion = success.Text("NeuralVersion");
+                    instructions += installedNeuralVersion.Length > 0
+                        ? "\n神经渲染运行库 " + installedNeuralVersion + " 已就绪。\n在「神经渲染」页开启 DLAA 和内置神经渲染。"
+                        : "\n在「神经渲染」页控制 DLAA，在「调色」页预览画面。";
+                }
                 if (installPhysics)
                     instructions += "\n在「物理设置」页分别调节头发和服装。";
                 finishInstructions.Text = instructions;
                 var warnings = new List<string>();
                 if (installDlaa) {
+                    string skippedDuringInstall = success.Text("NeuralImportSkipped");
+                    if (skippedDuringInstall.Length > 0)
+                    {
+                        skippedNeural = skippedDuringInstall;
+                        neuralRuntime = selectedNeuralVersion = "";
+                    }
+                    if (skippedNeural.Length > 0)
+                        warnings.Add(NeuralFileIssue(skippedNeural) + "已跳过此次导入。");
                     neuralFileState = success.Text("NeuralFileState");
                     if (neuralFileState == "invalid" || neuralFileState == "unreadable")
                         warnings.Add("现有神经渲染运行库校验失败。可选入兼容的 DLL 并重新安装来修复。");

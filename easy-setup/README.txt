@@ -1,6 +1,6 @@
-Diva Mods 简中整合安装包 1.4.0-rc.1
+Diva Mods 简中整合安装包 1.4.0-rc.4
 适用于 Steam 版 Hatsune Miku: Project DIVA Mega Mix+（Windows x64）
-包含 Diva Native DLSS 0.2.10、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.7。
+包含 Diva Native DLSS 0.2.12、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.7。
 
 安装
 
@@ -43,17 +43,26 @@ Diva Mods 简中整合安装包 1.4.0-rc.1
 - 选择 DLAA 且游戏目录缺少 nvngx_dlss.dll 时，安装器会从 NVIDIA 官方 GitHub
   下载 310.2.1（约 47 MiB），并核对 SHA-256。也可手动从下方 NVIDIA 链接下载
   Windows x64 的 nvngx_dlss.dll，放在 DivaMegaMix.exe 旁。
-- 安装器支持从已发布的 0.2.4 至 0.2.9 和已验证的 0.2.10 预览包升级，保留 settings.ini 和 color.ini。其他已安装版本
+- 安装器支持从已验证的 0.2.4 至 0.2.11 构建升级，保留 settings.ini 和 color.ini。其他已安装版本
   需要先备份并移出。已有普通 DLSS 运行库会继续使用。
 
 可选的内置神经渲染
 
 勾选 Diva Native DLSS 后，点右侧「选择 DLL 文件」，选你自己准备的
 nvngx_dlssnr.dll。安装器会校验并导入到 mods\Diva Native DLSS\nr-runtime。
+文件选择后即校验。通过时显示版本。未通过时可在「查看安装详情」复制所选文件的 SHA-256。
+用 DLAA 抗锯齿、调色或物理时，可以直接点「开始安装」。
 如果已经装过不兼容的文件，选入兼容版本即可修复，旧文件会在原目录留有 .bak 备份。
-当前实验版只验证了 310.8.0 的以下适配版，单看版本号无法判断是否兼容。
+当前支持以下五份运行库。请以 SHA-256 为准，同一个版本号下可能有不同的文件。
 
-  SHA-256  4B8D19BC3EFF58A084F5ECA7489C921501C203450169FB82FF4F649A4482BA05
+  310.8.0.0   早期支持版       4B8D19BC3EFF58A084F5ECA7489C921501C203450169FB82FF4F649A4482BA05
+  310.8.0.0   Magpie／Community 984BEE0F775C277D5829B8FD6775D53A7B0F75396C852B3AAF06A18375F81014
+  310.8.0.0   RenoDX 适配版    8270B350CD82DE5CE89806872CDD6B6A9249B80836B91BBEB3573470744CC206
+  310.8.SF.0  033 Vulkan 适配版 6EB209E764F39872625DEBD6ABAF45E2BB6322F6F270F781F70C059AE30B3927
+  310.9.16.0  033 7.0.6 适配版  CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED
+
+同为 310.8.0.0 的 NVIDIA-Original（SHA-256 以 E16BCF15E16E 开头）
+在验证环境中无法创建神经渲染功能。请选用上表中的文件。
 
 退出游戏并停用游戏内的 Bridge、Feeder 和其他神经渲染插件后，从 DMM 启动。
 进入播放中的 3D PV，从 Ctrl+F8 面板开启 DLAA 和内置神经渲染。

@@ -9,10 +9,33 @@
 namespace {
 constexpr unsigned int FailedNgx = 0xBAD00002;
 constexpr unsigned int FrameBusy = HRESULT_FROM_WIN32(ERROR_BUSY);
-// Pinned to the build already validated with the game's bridge pipeline.
-constexpr std::array<BYTE, 32> RuntimeHash = {
-    0x4B,0x8D,0x19,0xBC,0x3E,0xFF,0x58,0xA0,0x84,0xF5,0xEC,0xA7,0x48,0x9C,0x92,0x15,
-    0x01,0xC2,0x03,0x45,0x01,0x69,0xFB,0x82,0xFF,0x4F,0x64,0x9A,0x44,0x82,0xBA,0x05
+struct VerifiedRuntime {
+    const char* version;
+    std::array<BYTE, 32> sha256;
+};
+
+// Builds validated with the same NGX parameters. Keep in sync with Install.ps1.
+constexpr VerifiedRuntime VerifiedRuntimes[] = {
+    {"310.8.0.0", {
+        0x4B,0x8D,0x19,0xBC,0x3E,0xFF,0x58,0xA0,0x84,0xF5,0xEC,0xA7,0x48,0x9C,0x92,0x15,
+        0x01,0xC2,0x03,0x45,0x01,0x69,0xFB,0x82,0xFF,0x4F,0x64,0x9A,0x44,0x82,0xBA,0x05
+    }},
+    {"310.8.0.0", {
+        0x98,0x4B,0xEE,0x0F,0x77,0x5C,0x27,0x7D,0x58,0x29,0xB8,0xFD,0x67,0x75,0xD5,0x3A,
+        0x7B,0x0F,0x75,0x39,0x6C,0x85,0x2B,0x3A,0xAF,0x06,0xA1,0x83,0x75,0xF8,0x10,0x14
+    }},
+    {"310.8.0.0", {
+        0x82,0x70,0xB3,0x50,0xCD,0x82,0xDE,0x5C,0xE8,0x98,0x06,0x87,0x2C,0xDD,0x6B,0x6A,
+        0x92,0x49,0xB8,0x08,0x36,0xB9,0x1B,0xBE,0xB3,0x57,0x34,0x70,0x74,0x4C,0xC2,0x06
+    }},
+    {"310.8.SF.0", {
+        0x6E,0xB2,0x09,0xE7,0x64,0xF3,0x98,0x72,0x62,0x5D,0xEB,0xD6,0xAB,0xAF,0x45,0xE2,
+        0xBB,0x63,0x22,0xF6,0xF2,0x70,0xF7,0x81,0xF7,0x0C,0x05,0x9A,0xE3,0x0B,0x39,0x27
+    }},
+    {"310.9.16.0", {
+        0xCD,0xFA,0x6C,0x1E,0xC7,0x84,0x86,0x71,0x82,0x16,0x4C,0x78,0x36,0xF3,0x24,0xF0,
+        0x87,0xB5,0xC9,0xF3,0x74,0xD0,0xC9,0xFE,0x46,0xF5,0x49,0x99,0xFE,0xAB,0xF3,0xED
+    }}
 };
 
 struct Handle {
@@ -21,9 +44,11 @@ struct Handle {
     explicit operator bool() const { return value && value != INVALID_HANDLE_VALUE; }
 };
 
-bool IsCompatibleRuntime(HANDLE file) {
+const VerifiedRuntime* FindVerifiedRuntime(HANDLE file) {
     HCRYPTPROV provider{};
-    if (!CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) return false;
+    if (!CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) return nullptr;
+    std::array<BYTE, 32> digest{};
+    DWORD size = DWORD(digest.size());
     HCRYPTHASH hash{};
     bool ok = CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash) != FALSE;
     if (ok) {
@@ -32,14 +57,17 @@ bool IsCompatibleRuntime(HANDLE file) {
         while ((ok = ReadFile(file, buffer.data(), DWORD(buffer.size()), &bytes, nullptr) != FALSE) && bytes) {
             if (!CryptHashData(hash, buffer.data(), bytes, 0)) { ok = false; break; }
         }
-        std::array<BYTE, 32> digest{};
-        DWORD size = DWORD(digest.size());
         ok = ok && CryptGetHashParam(hash, HP_HASHVAL, digest.data(), &size, 0) &&
-             size == digest.size() && digest == RuntimeHash;
+             size == digest.size();
         CryptDestroyHash(hash);
     }
     CryptReleaseContext(provider, 0);
-    return ok;
+    if (ok) {
+        for (const auto& verified : VerifiedRuntimes) {
+            if (digest == verified.sha256) return &verified;
+        }
+    }
+    return nullptr;
 }
 
 // The neural runtime's parameters are independent from the driver's DLAA session.
@@ -346,11 +374,15 @@ struct NeuralRendering::Session {
             }
             return HRESULT_FROM_WIN32(error);
         }
-        if (!IsCompatibleRuntime(file.value)) {
+        const auto* verified = FindVerifiedRuntime(file.value);
+        if (!verified) {
             failureCode = 4;
-            Log("NR runtime SHA-256 does not match the tested build");
+            Log("NR runtime SHA-256 does not match a tested build");
             return static_cast<unsigned int>(E_INVALIDARG);
         }
+        const auto& hash = verified->sha256;
+        Log("NR runtime verified: %s (SHA-256 %02X%02X%02X%02X%02X%02X...)", verified->version,
+            hash[0], hash[1], hash[2], hash[3], hash[4], hash[5]);
         constexpr DWORD search = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32 |
                                  LOAD_LIBRARY_SEARCH_APPLICATION_DIR;
         runtime = LoadLibraryExW(path.c_str(), nullptr, search);

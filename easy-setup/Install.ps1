@@ -6,6 +6,8 @@ param(
     [string] $Components = 'Auto',
     [switch] $Uninstall,
     [switch] $CheckStatus,
+    [switch] $CheckNeuralRuntime,
+    [switch] $SkipInvalidNeuralRuntime,
     [switch] $SkipControls,
     [switch] $Inspect,
     [switch] $GuiOutput
@@ -14,12 +16,12 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
-if ($Inspect -or $CheckStatus -or $GuiOutput) {
+if ($Inspect -or $CheckStatus -or $CheckNeuralRuntime -or $GuiOutput) {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 }
 
 function Write-GuiEvent([string] $Code, [object] $Data) {
-    if ($Inspect -or $CheckStatus -or $GuiOutput) {
+    if ($Inspect -or $CheckStatus -or $CheckNeuralRuntime -or $GuiOutput) {
         $eventData = @{ Code = $Code; Data = $Data } | ConvertTo-Json -Compress -Depth 4
         [Console]::WriteLine('DIVA_GUI ' + $eventData)
     }
@@ -33,8 +35,8 @@ function Stop-Setup([string] $Code, [string] $Message, [string] $Target = '') {
 }
 
 function Get-Sha256([string] $Path) {
-    $algorithm = [Security.Cryptography.SHA256]::Create()
     $file = [IO.File]::OpenRead($Path)
+    $algorithm = [Security.Cryptography.SHA256]::Create()
     try {
         return [BitConverter]::ToString($algorithm.ComputeHash($file)).Replace('-', '')
     } finally {
@@ -43,13 +45,21 @@ function Get-Sha256([string] $Path) {
     }
 }
 
-function Get-NeuralFileState([string] $Path) {
-    if (![IO.File]::Exists($Path)) { return 'missing' }
+function Get-NeuralRuntime([string] $Path) {
+    $result = @{ State = 'missing'; Version = ''; Sha256 = '' }
+    if (![IO.File]::Exists($Path)) { return $result }
     try {
-        if ((Get-Sha256 $Path) -eq $nrHash) { return 'verified' }
-        return 'invalid'
-    } catch [IO.IOException] { return 'unreadable' }
-      catch [UnauthorizedAccessException] { return 'unreadable' }
+        $result.Sha256 = Get-Sha256 $Path
+    } catch [IO.IOException], [UnauthorizedAccessException] {
+        $result.State = 'unreadable'
+        return $result
+    }
+    $result.State = 'invalid'
+    if ($nrRuntimes.Contains($result.Sha256)) {
+        $result.State = 'verified'
+        $result.Version = $nrRuntimes[$result.Sha256]
+    }
+    return $result
 }
 
 function Test-GameFolder([string] $Path) {
@@ -257,7 +267,8 @@ function Add-Payload([string] $Relative, [switch] $KeepExisting, [string[]] $Rep
     if (Test-Path -LiteralPath $target -PathType Leaf) {
         if ($KeepExisting -and !$ReplaceHash) { return }
         $targetHash = Get-Sha256 $target
-        if ((Get-Sha256 $source) -eq $targetHash) { return }
+        $sourceHash = if ($RequiredHash) { $RequiredHash } else { Get-Sha256 $source }
+        if ($sourceHash -eq $targetHash) { return }
         if ($targetHash -in $ReplaceHash) {
             $previousHash = $targetHash
         } elseif ($KeepExisting) {
@@ -334,14 +345,23 @@ $installMutex = $null
 $lockHeld = $false
 $downloadUrl = 'https://raw.githubusercontent.com/NVIDIA/DLSS/af199869c51cf2d71cc64d3db5064788ff38eb02/lib/Windows_x86_64/rel/nvngx_dlss.dll'
 $runtimeHash = '139F682991C40B36695F0E9D8993901D276E0E7B1EEFD5E5C88D74AE714020D4'
-$nrHash = '4B8D19BC3EFF58A084F5ECA7489C921501C203450169FB82FF4F649A4482BA05'
+# Keep these fingerprints in sync with src/neural.cpp.
+$nrRuntimes = [ordered]@{
+    '4B8D19BC3EFF58A084F5ECA7489C921501C203450169FB82FF4F649A4482BA05' = '310.8.0.0'
+    '984BEE0F775C277D5829B8FD6775D53A7B0F75396C852B3AAF06A18375F81014' = '310.8.0.0'
+    '8270B350CD82DE5CE89806872CDD6B6A9249B80836B91BBEB3573470744CC206' = '310.8.0.0'
+    '6EB209E764F39872625DEBD6ABAF45E2BB6322F6F270F781F70C059AE30B3927' = '310.8.SF.0'
+    'CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED' = '310.9.16.0'
+}
 $oldDlaaHash = @('28F4B159CCDB741B28C21C2E572922EC8490EECD27D1DC0539F8EB3706F2C656',
                  '316D404CB41A1163EB629D7ADC2D5AFA150E0E9948F0F0B4CA8DD6AA8688A49B',
-                 '19998E1B3F660D65751A9BAE0D6EF7B427ED5B92BECED5554FC4862A713B9E44', '6CE6136862854752345F826544706F0071C53436C940922C03A1A0BBC01FC69A', '0614E6404A9AE92B6FB2A231661E0CD67728FF38B21A9F255F46840D1CC83977', 'D0494E9F2D6AB8BFC7C207D9545571EBAA2DE997C268ECC3EB22D58D69D9BB8C')
+                 '19998E1B3F660D65751A9BAE0D6EF7B427ED5B92BECED5554FC4862A713B9E44', '6CE6136862854752345F826544706F0071C53436C940922C03A1A0BBC01FC69A', '0614E6404A9AE92B6FB2A231661E0CD67728FF38B21A9F255F46840D1CC83977', 'D0494E9F2D6AB8BFC7C207D9545571EBAA2DE997C268ECC3EB22D58D69D9BB8C',
+                 '799F4467C3D8CBB9D119217B7C57E974742F11C51481B08D18E696D187C5A3A4', '08EBDC020375CE165B81144427A8C3C727B2F3D408432868B119163CA1924CC8')
 $oldDlaaConfigHash = @('BD7468CBF324989515CB1812E4EADF72C4D75DD6FEB09889A07EC7275E7382A6',
                        'A5C3E0BDD26937CF14F610E54B4E5CC581C0BB1E7C97E8AECF801FBB9BB06F3E',
                        '5303195C507073492A55AFEC3430B68C2ECA841CFFB0DFCE7FB49DD42E437586',
-                       '84457B52AA2C7737650BA9D23829FF1A439A449B255AE1C048181B0D12C48D01', 'F0F2AC96D86ECE055FBC6D5FA2D96B47E23FC5F0EFAA9FA951B47A3469365105', '3E73E8453106ED3403289415614BEC52D07DC1B19EAA617FDFFE13F33C0C3BEE', '5C5193C389B40A3C5574F62CD31C76356DDF0D45434A12670EAC6B00FDB63178')
+                       '84457B52AA2C7737650BA9D23829FF1A439A449B255AE1C048181B0D12C48D01', 'F0F2AC96D86ECE055FBC6D5FA2D96B47E23FC5F0EFAA9FA951B47A3469365105', '3E73E8453106ED3403289415614BEC52D07DC1B19EAA617FDFFE13F33C0C3BEE', '5C5193C389B40A3C5574F62CD31C76356DDF0D45434A12670EAC6B00FDB63178',
+                       '19F514D657B04A1EBB4BCB86A0BFDF2FA59BA1F0567EAFA5301CFEF7C2464E4B', 'F6A5A818D3EE3693D3CA66C0EB328A7BC786F12B6396EE5CAFE29B115282A684')
 $nrRelative = 'mods\Diva Native DLSS\nr-runtime\nvngx_dlssnr.dll'
 $panelsRelative = 'mods\Diva Mod Panels'
 $previousPanels = @{
@@ -374,6 +394,14 @@ $componentPaths = @(
 )
 
 try {
+    if ($CheckNeuralRuntime) {
+        $selection = Get-NeuralRuntime $NeuralRuntimePath
+        $selection.SupportedRuntimes = ($nrRuntimes.GetEnumerator() | ForEach-Object {
+            "$($_.Value)  SHA-256  $($_.Key)"
+        }) -join "`n"
+        Write-GuiEvent 'neural_runtime_check' $selection
+        exit 0
+    }
     if ($CheckStatus) {
         if (!(Test-GameFolder $GamePath)) { Stop-Setup 'invalid_game' 'This folder does not contain DivaMegaMix.exe.' $GamePath }
         . (Join-Path $PSScriptRoot 'RenderingStatus.ps1')
@@ -387,7 +415,8 @@ try {
         if (!$GamePath -and $installations.Count -eq 1) { $GamePath = $installations[0] }
         $valid = Test-GameFolder $GamePath
         if ($valid) { $GamePath = (Get-Item -LiteralPath $GamePath).FullName }
-        $nrState = if ($valid) { Get-NeuralFileState (Join-Path $GamePath $nrRelative) } else { 'missing' }
+        $nrFile = if ($valid) { Join-Path $GamePath $nrRelative }
+        $nr = Get-NeuralRuntime $nrFile
         Write-GuiEvent 'inspection' @{
             Installations = $installations
             GamePath = $GamePath
@@ -395,8 +424,9 @@ try {
             Detected = [bool] ($valid -and $GamePath -in $installations)
             Loader = [bool] ($valid -and (Test-Path -LiteralPath (Join-Path $GamePath 'dinput8.dll') -PathType Leaf))
             Rtx = Test-NvidiaRtx
-            NeuralFilePresent = $nrState -ne 'missing'
-            NeuralFileState = $nrState
+            NeuralFilePresent = $nr.State -ne 'missing'
+            NeuralFileState = $nr.State
+            NeuralVersion = $nr.Version
             HasDlaa = [bool] ($valid -and (Test-Path -LiteralPath (Join-Path $GamePath 'mods\Diva Native DLSS') -PathType Container))
             HasPhysics = [bool] ($valid -and ((Test-Path -LiteralPath (Join-Path $GamePath 'mods\Diva Physics Timing') -PathType Container) -or
                          (Test-Path -LiteralPath (Join-Path $GamePath 'DivaPhysicsControls.addon64') -PathType Leaf)))
@@ -476,25 +506,33 @@ try {
         Stop-Setup 'nr_needs_dlaa' 'Neural rendering requires the Diva Native DLSS component.'
     }
 
-    $nrState = 'missing'
+    $nr = @{ State = 'missing'; Version = '' }
+    $nrImported = $false
+    $nrSkipped = ''
     if ($dlss) {
         Add-Payload 'mods\Diva Native DLSS\DivaNativeDLSS.dll' -ReplaceHash $oldDlaaHash
         Add-Payload 'mods\Diva Native DLSS\config.toml' -KeepExisting -ReplaceHash $oldDlaaConfigHash
         Add-Payload 'mods\Diva Native DLSS\settings.ini' -KeepExisting
         Add-Payload 'mods\Diva Native DLSS\nr-shim\nvngx.dll' -ReplaceHash @('72DEF3C137C1385502F178829CA2D9F47EED2A61AD9754885DF9B263FD9F990D')
         if ($NeuralRuntimePath) {
-            if (!(Test-Path -LiteralPath $NeuralRuntimePath -PathType Leaf) -or
-                (Get-Sha256 $NeuralRuntimePath) -ne $nrHash) {
-                Stop-Setup 'nr_invalid' 'The selected file does not match the DLSS neural runtime verified for this build.'
+            $selection = Get-NeuralRuntime $NeuralRuntimePath
+            if ($selection.State -eq 'verified') {
+                Assert-PlainTarget $nrRelative
+                $runtimeTarget = Join-Path $game $nrRelative
+                $existingHash = if ([IO.File]::Exists($runtimeTarget)) { Get-Sha256 $runtimeTarget } else { '' }
+                Add-Payload $nrRelative -SourcePath $NeuralRuntimePath -RequiredHash $selection.Sha256 -ReplaceHash @($existingHash)
+                $nrImported = $true
+                $nr = $selection
+            } elseif ($SkipInvalidNeuralRuntime) {
+                $nrSkipped = $selection.State
+                Write-Warning "Skipped the selected optional neural runtime ($nrSkipped). Installing the selected mods."
+            } else {
+                Stop-Setup 'nr_invalid' "The selected file could not be verified as a compatible neural runtime ($($selection.State))."
             }
-            Assert-PlainTarget $nrRelative
-            $runtimeTarget = Join-Path $game $nrRelative
-            $existingHash = if ([IO.File]::Exists($runtimeTarget)) { Get-Sha256 $runtimeTarget } else { '' }
-            Add-Payload $nrRelative -SourcePath $NeuralRuntimePath -RequiredHash $nrHash -ReplaceHash @($existingHash)
-            $nrState = 'verified'
-        } else {
-            $nrState = Get-NeuralFileState (Join-Path $game $nrRelative)
-            if ($nrState -in @('invalid', 'unreadable')) {
+        }
+        if (!$nrImported) {
+            $nr = Get-NeuralRuntime (Join-Path $game $nrRelative)
+            if ($nr.State -in @('invalid', 'unreadable')) {
                 Write-Warning 'The existing neural runtime could not be verified. Select a compatible DLL to repair neural rendering.'
             }
         }
@@ -611,14 +649,14 @@ try {
     }
     Write-Host 'Launch from DMM. In the game press Ctrl+F8 for the shared settings panel.'
     if ($dlss) { Write-Host 'Open Neural Rendering in the shared panel to control DLAA, NR and their shortcuts.' }
-    if ($NeuralRuntimePath) { Write-Host 'Imported the verified neural rendering runtime. Use only one neural rendering path.' }
+    if ($nrImported) { Write-Host "Verified neural rendering runtime $($nr.Version) is ready. Use only one neural rendering path." }
     if ($physics) {
         Write-Host 'New physics settings: clothing at 30 Hz, native hair. The mod does not unlock FPS.'
         if ($controls) { Write-Host 'With add-on-enabled ReShade, look for Diva Physics Controls under Add-ons.' }
     }
     Write-GuiEvent 'success' @{
         Added = $installed.Count; Updated = $replaced.Count; Controls = $controls;
-        NeuralImported = [bool] $NeuralRuntimePath; NeuralFileState = $nrState
+        NeuralImported = $nrImported; NeuralFileState = $nr.State; NeuralVersion = $nr.Version; NeuralImportSkipped = $nrSkipped
     }
 } catch {
     $failure = $_.Exception
