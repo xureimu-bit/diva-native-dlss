@@ -103,7 +103,7 @@ function Get-RenderingStatus([string] $Game) {
     }
     if (![IO.File]::Exists((Join-Path $Game 'dinput8.dll'))) { $report.Loader = 'missing' }
     if ($supportsNeural) {
-        $report.NeuralFile = Get-NeuralFileState (Join-Path $native 'nr-runtime\nvngx_dlssnr.dll')
+        $report.NeuralFile = (Get-NeuralRuntime (Join-Path $native 'nr-runtime\nvngx_dlssnr.dll')).State
     }
     if (!$supportsNeural) { $report.Neural = 'unsupported' }
     elseif ($report.NeuralFile -eq 'missing') { $report.Neural = 'missing_runtime' }

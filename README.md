@@ -1,10 +1,10 @@
 # Diva Native DLSS
 
-为 **Hatsune Miku: Project DIVA Mega Mix+** 添加原生分辨率 DLAA、调色和可选的内置神经渲染。整合包 **1.4.0-rc.1** 包含 Diva Native DLSS **0.2.10**、物理模组和统一面板。加载器使用 **DMM PR56**。
+为 **Hatsune Miku: Project DIVA Mega Mix+** 添加原生分辨率 DLAA、调色和可选的内置神经渲染。整合包 **1.4.0-rc.4** 包含 Diva Native DLSS **0.2.12**、物理模组和统一面板。加载器使用 **DMM PR56**。
 
 输入与输出分辨率相同，采用 DLAA 模式。运动信息通过游戏实际绘制的几何重建，包含摄像机、模型和骨骼变化；不依赖游戏原有 TAA，也不使用屏幕图像估算的光流。
 
-[下载简中整合包 1.4.0-rc.1](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.1) · [单独下载 DLAA 0.2.4](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/v0.2.4) · [可调物理模组](https://github.com/xureimu-bit/diva-physics-timing)
+[下载简中整合包 1.4.0-rc.4](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.4) · [单独下载 DLAA 0.2.4](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/v0.2.4) · [可调物理模组](https://github.com/xureimu-bit/diva-physics-timing)
 
 ## 安装
 
@@ -27,7 +27,9 @@
 
 开发版可以在 DLAA 之后、游戏绘制歌词与界面前调用神经渲染。勾选安装器的 Diva Native DLSS，并通过「选择 DLL 文件」导入兼容的 `nvngx_dlssnr.dll`。玩家手动安装时也可以把运行库放入 `mods/Diva Native DLSS/nr-runtime/`。这一步使用玩家自行取得的文件，模组和安装包均不附带该运行库。
 
-当前验证的运行库为 310.8.0 适配版（SHA-256 `4B8D19BC3EFF58A084F5ECA7489C921501C203450169FB82FF4F649A4482BA05`）。请停用外部 Bridge、Feeder 和神经渲染插件，再从 DMM 启动。播放 3D PV 时，按 `Ctrl+F8`，在「神经渲染」页开启 DLAA 和神经渲染，再应用设置。运行状态会提示是否成功。校验、加载或求值失败时回到 DLAA。
+0.2.12 支持五份经过验证的运行库，涵盖 310.8.0.0、310.8.SF.0 和 310.9.16.0。310.8.0.0 有多个同版本文件，请按 SHA-256 核对兼容性。 [运行库校验值](easy-setup/README.txt)
+
+请停用外部 Bridge、Feeder 和神经渲染插件，再从 DMM 启动。播放 3D PV 时，按 `Ctrl+F8`，在「神经渲染」页开启 DLAA 和神经渲染，再应用设置。运行状态会提示是否成功。校验、加载或求值失败时回到 DLAA。
 
 「调色」可独立使用。拖动滑条能即时预览，也可在暂停镜头中按住「按住看调色前」比较同一幅画面。保存时写入独立的 `color.ini`。更多内容见 [开发预览版说明](easy-setup/README.txt)。
 
@@ -95,6 +97,6 @@ cmake --build build --config Release
 
 ## English
 
-The 1.4.0 release candidate bundles DLAA, color grading, physics controls, and a shared in-game panel for an existing DivaModLoader / DMM setup. Extract the entire ZIP and launch `Diva Mod Installer.exe`. [Download the Simplified Chinese installer](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.1)
+The 1.4.0-rc.4 release candidate bundles DLAA, color grading, physics controls, and a shared in-game panel for an existing DivaModLoader / DMM setup. Extract the entire ZIP and launch `Diva Mod Installer.exe`. [Download the Simplified Chinese installer](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.4)
 
 The development preview adds a shared settings panel on Ctrl+F8, live scene color grading, and optional neural rendering using a verified user-supplied runtime. The panel reports actual processing and supports a press-and-hold color comparison in paused 3D PVs. Fresh installs use the panel to control effects. Older INI files retain their function keys. The linked 0.2.4 release provides full-resolution DLAA using motion vectors reconstructed from the game's transformed geometry. Obtain `nvngx_dlss.dll` from NVIDIA for manual installation. See the third-party notices for the SDK and runtime terms.
