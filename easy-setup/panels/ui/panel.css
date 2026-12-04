@@ -1,0 +1,138 @@
+
+[data-f-motion-track] > input[type="range"] {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+[data-f-motion-track="compact"]:has(> input:focus-visible) {
+  outline: 2px solid #ee4bab;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+[data-f-motion-focus-row] {
+  position: relative;
+  border-radius: 0.5rem;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+[data-f-motion-focus-row="bipolar"]:not([data-f-motion-selected]) {
+  background-color: rgb(255 255 255 / 0.6);
+}
+[data-f-motion-focus-row][data-f-motion-selected] {
+  z-index: 1;
+  background-color: rgb(255 255 255 / 0.95);
+  box-shadow: 0 0 0 2px #0c1321, 0 0 0 4px rgb(255 71 156 / 0.9), 0 4px 6px rgb(0 0 0 / 0.16);
+}
+[data-f-motion-selected] [data-f-motion-fill],
+[data-f-motion-selected] [data-f-motion-accent],
+[data-f-motion-selected] [data-f-motion-thumb] {
+  background-color: #ff479c;
+}
+[data-f-motion-selected] [data-f-motion-thumb] > div {
+  background-color: white;
+}
+[data-f-motion-selected] [data-f-motion-value] {
+  color: #ffb0ca;
+  background-color: #640036;
+}
+[data-f-motion-focus-row="bipolar"]:not([data-f-motion-selected]) [data-f-motion-fill],
+[data-f-motion-focus-row="bipolar"]:not([data-f-motion-selected]) [data-f-motion-accent] {
+  background-color: #00f3ff;
+}
+[data-f-motion-focus-row="bipolar"]:not([data-f-motion-selected]) [data-f-motion-thumb] {
+  background-color: #002022;
+}
+[data-f-motion-focus-row="bipolar"]:not([data-f-motion-selected]) [data-f-motion-thumb] > div {
+  background-color: #00f3ff;
+}
+[data-f-motion-focus-row="bipolar"]:not([data-f-motion-selected]) [data-f-motion-value] {
+  color: #002022;
+  background-color: rgb(119 252 255 / 0.9);
+}
+
+html, body { margin: 0; padding: 0; background: transparent; min-height: 0; }
+html { scrollbar-width: none; }
+[hidden] { display: none !important; }
+#panel-host { width: 100%; }
+#panel-switcher {
+  display: flex;
+  width: max-content;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 3px;
+  background: #0c1321;
+  border-radius: 5px;
+  color: #e5fdff;
+  font-size: 13px;
+  line-height: 23px;
+}
+#panel-switcher button { min-width: 96px; padding: 0 8px; border-radius: 3px; font-weight: 700; }
+#panel-switcher button[aria-selected="true"] { background: #00f3ff; color: #002022; }
+#panel-switcher button:focus-visible { outline: 2px solid #ff479c; outline-offset: -2px; }
+[data-f-panel] button:disabled, [data-f-panel] input:disabled + div { opacity: .48; }
+[data-f-panel] input:disabled { cursor: default; }
+[data-f-panel] button:active:not(:disabled) { translate: 0 2px; filter: brightness(0.83); }
+[data-f-panel] button[data-panel-action-state="pending"] { opacity: 1; background: #476b79; color: white; }
+[data-f-panel] button[data-panel-action-state="success"] { opacity: 1; background: #005552; color: white; }
+[data-f-panel] button[data-panel-action-state="error"] { opacity: 1; background: #a10050; color: white; }
+.nr-options { display: flex; gap: 3px; padding: 3px; background: #c0dade; border-radius: 5px; }
+.nr-options button { min-width: 55px; padding: 3px 8px; border-radius: 3px; }
+.nr-options button[aria-pressed="true"] { background: #00f3ff; color: #002022; }
+.nr-options button:focus-visible { outline: 2px solid #ff479c; outline-offset: -2px; }
+.nr-master { display: flex; gap: 6px; }
+.nr-master > div { flex: 1; gap: 8px; }
+.nr-runtime-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: -4px; }
+.nr-runtime-line > span { color: #2d5960; }
+.nr-runtime-line > span[data-active="true"] { color: #005552; font-weight: 700; }
+.nr-runtime-line > button, .color-tools > button { padding: 3px 7px; border-radius: 4px; }
+.nr-runtime-line > button:hover, .color-tools > button:hover { background: rgb(255 255 255 / 0.55); }
+.nr-runtime-line > button:focus-visible, .color-tools > button:focus-visible { outline: 2px solid #ff479c; }
+.nr-shortcut-panel { display: grid; gap: 6px; padding: 8px; }
+.nr-shortcut-panel .nr-options button { flex: 1; }
+.nr-key-bindings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.nr-key-bindings button { display: flex; justify-content: space-between; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 3px; background: #c0dade; }
+.nr-key-bindings button[aria-pressed="true"] { outline: 2px solid #ff479c; background: #f7ffff; }
+.nr-key-bindings output { padding: 0 4px; border-radius: 3px; background: #d9f9fe; }
+.nr-shortcut-panel .nr-key-choices button { min-width: 0; padding-inline: 4px; }
+.color-body { padding: 10px 13px; }
+.color-toolbar { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; }
+.color-tools { display: flex; align-items: center; gap: 4px; }
+[data-color-compare] { background: #c0dade; }
+[data-color-compare][aria-pressed="true"] { background: #00f3ff; outline: 2px solid #ff479c; }
+[data-color-reset] { text-decoration: underline; text-underline-offset: 2px; }
+.color-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.color-channels { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.color-channels h2 { grid-column: 1 / -1; margin: 2px 0 0; font-weight: 700; }
+.color-value { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: center; padding: 3px 8px; }
+.color-value output { font-variant-numeric: tabular-nums; }
+.color-value input {
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  grid-column: 1 / -1;
+  cursor: ew-resize;
+  --color-track: rgb(45 53 67 / 0.3);
+  background: linear-gradient(to right,
+    var(--color-track) var(--fill-start), #00f3ff var(--fill-start),
+    #00f3ff var(--fill-end), var(--color-track) var(--fill-end)) center / 100% 8px no-repeat;
+}
+.color-value input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 16px;
+  border-radius: 4px;
+  background: linear-gradient(#00f3ff,#00f3ff) center / 3px 8px no-repeat #002022;
+}
+.color-value input:disabled { opacity: 0.48; }
+.color-value input:focus-visible { outline: 2px solid #ff479c; border-radius: 5px; }
+.color-footer { display: grid; gap: 6px; padding: 8px 13px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-f-panel], [data-f-panel] *, [data-f-panel] *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}

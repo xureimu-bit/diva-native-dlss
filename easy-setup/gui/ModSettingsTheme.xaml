@@ -1,0 +1,106 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="PanelInk" Color="#0B3552"/>
+  <SolidColorBrush x:Key="PanelNavy" Color="#0C2547"/>
+  <SolidColorBrush x:Key="PanelCyan" Color="#21E2EF"/>
+  <SolidColorBrush x:Key="PanelPink" Color="#F9087A"/>
+  <SolidColorBrush x:Key="PanelWhite" Color="#F8FCFF"/>
+  <SolidColorBrush x:Key="PanelDivider" Color="#D4E8F2"/>
+
+  <Style x:Key="PanelSwitch" TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{StaticResource PanelInk}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="MinHeight" Value="32"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition/>
+              <ColumnDefinition Width="42"/>
+            </Grid.ColumnDefinitions>
+            <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0" RecognizesAccessKey="True"/>
+            <Grid Grid.Column="1" Height="20" VerticalAlignment="Center">
+              <Path x:Name="SwitchTrack" Data="M6,0 H42 V14 L36,20 H0 V6 Z" Stretch="Fill"
+                    Fill="#CBDDE8" Stroke="#7898AE" StrokeThickness="1"/>
+              <Path x:Name="SwitchThumb" Data="M3,0 H13 V10 L10,13 H0 V3 Z" Stretch="Fill"
+                    Fill="#5C7B95" Width="13" Height="13" HorizontalAlignment="Left" Margin="4,0"/>
+            </Grid>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="SwitchTrack" Property="Fill" Value="{StaticResource PanelPink}"/>
+              <Setter TargetName="SwitchTrack" Property="Stroke" Value="#C1095F"/>
+              <Setter TargetName="SwitchThumb" Property="Fill" Value="White"/>
+              <Setter TargetName="SwitchThumb" Property="HorizontalAlignment" Value="Right"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="SwitchTrack" Property="Stroke" Value="#02849C"/>
+              <Setter TargetName="SwitchTrack" Property="StrokeThickness" Value="2"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.46"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="PanelRail" TargetType="RepeatButton">
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RepeatButton">
+          <Grid Background="Transparent">
+            <Border Height="6" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="PanelSlider" TargetType="Slider">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="IsMoveToPointEnabled" Value="True"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Slider">
+          <Border x:Name="FocusFrame" BorderBrush="Transparent" BorderThickness="1"
+                  Background="Transparent" SnapsToDevicePixels="True">
+            <Track x:Name="PART_Track" VerticalAlignment="Center" Height="22">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Style="{StaticResource PanelRail}" Background="#0DAACD"
+                              Command="{x:Static Slider.DecreaseLarge}"/>
+              </Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Style="{StaticResource PanelRail}" Background="#B8CEDC"
+                              Command="{x:Static Slider.IncreaseLarge}"/>
+              </Track.IncreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Width="18" Height="18" Focusable="False">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Path Data="M5,0 H18 V13 L13,18 H0 V5 Z" Stretch="Fill"
+                            Fill="{StaticResource PanelPink}" Stroke="White" StrokeThickness="1.5"/>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="FocusFrame" Property="BorderBrush" Value="#068AAE"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.46"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

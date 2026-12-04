@@ -153,6 +153,35 @@
                      Visibility="Collapsed" IsIndeterminate="True" Foreground="#C8136B" Background="#BDEFF4"/>
       </Canvas>
 
+      <Border x:Name="NeuralPanel" Canvas.Left="1090" Canvas.Top="392" Width="392"
+              Background="#F7FEFF" BorderBrush="#FFFFFF" BorderThickness="3" Padding="22,17">
+        <StackPanel>
+          <TextBlock Text="神经渲染（可选）" FontSize="26" FontWeight="Bold"/>
+          <TextBlock x:Name="NeuralSelection" Text="导入兼容的运行库后可用" FontSize="17"
+                     Margin="0,7,0,12" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="ChooseNeuralButton" Content="选择 DLL 文件" Style="{StaticResource AngleButton}"
+                    Width="195" Height="45" FontSize="20" BorderBrush="#08334A" Background="#F8FFFF"
+                    Foreground="{StaticResource Ink}"/>
+            <Button x:Name="ClearNeuralButton" Content="取消选择" Margin="10,0,0,0" FontSize="17"
+                    Background="Transparent" BorderThickness="0"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Button x:Name="PanelSetupButton" Content="安装／修复面板" Canvas.Left="1090" Canvas.Top="690"
+              Width="240" Height="61" FontSize="26" Style="{StaticResource AngleButton}"
+              Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
+              Visibility="Collapsed"/>
+      <Button x:Name="UninstallButton" Content="卸载所选" Canvas.Left="1090" Canvas.Top="762"
+              Width="240" Height="61" FontSize="26" Style="{StaticResource AngleButton}"
+              Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
+              Visibility="Collapsed"/>
+      <Button x:Name="CheckStatusButton" Content="检查是否生效" Canvas.Left="1090" Canvas.Top="834"
+              Width="240" Height="61" FontSize="26" Style="{StaticResource AngleButton}"
+              Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
+              Visibility="Collapsed"/>
+
       <StackPanel x:Name="FinishPage" Canvas.Left="83" Canvas.Top="370" Width="810" Visibility="Collapsed">
         <TextBlock x:Name="FinishTitle" FontSize="35" FontWeight="Bold" TextWrapping="Wrap"/>
         <TextBlock x:Name="FinishInstructions" FontSize="27" Margin="0,24,0,0" LineHeight="44" TextWrapping="Wrap"/>

@@ -1,6 +1,9 @@
 #pragma once
 #include "common.hpp"
+#include "neural.hpp"
+#include "color_grade.hpp"
 #include "state.hpp"
+#include "panel_link.hpp"
 #include <cstdint>
 #include <cstring>
 #include <cmath>
@@ -42,13 +45,19 @@ using DrawCall=void(*)(ID3D11DeviceContext*,bool,UINT,UINT,INT);
 class Renderer {
     ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
     ComPtr<ID3D11GeometryShader> motionGS;ComPtr<ID3D11PixelShader> motionPS,copyPS,composePS,debugPS,heldPS,badgePS;
+    ComPtr<ID3D11PixelShader> guidePS,composeScaledPS;
+    ComPtr<ID3D11PixelShader> gradeOnlyPS,gradeComposePS,gradeScaledPS,gradeHeldPS;
     ComPtr<ID3D11GeometryShader> captureStream;
     ComPtr<ID3D11VertexShader> fullscreenVS;
     ComPtr<ID3D11DepthStencilState> equalDepth,noDepth;
     ComPtr<ID3D11BlendState> noBlend;
     ComPtr<ID3D11RasterizerState> fullscreenRaster;
     ComPtr<ID3D11Buffer> constants;
+    ComPtr<ID3D11Buffer> guideConstants;
+    ComPtr<ID3D11Buffer> gradeConstants;
+    ComPtr<ID3D11SamplerState> linearClamp;
     Surface motion,mask,input,output,backCopy,pausedRaw;
+    Surface colorCopy;
     ComPtr<ID3D11Texture2D> depthCopy,sceneDepth;
     ComPtr<ID3D11ShaderResourceView> depthSRV;
     std::unordered_map<DrawKey,GeometryHistory,KeyHash> history;
@@ -63,10 +72,31 @@ class Renderer {
     int configuredFlags=-1;
     float jitterX=0,jitterY=0;bool cachedDisplayValid=false;
     Surface cachedDisplay;
+    ComPtr<ID3D11ShaderResourceView> heldBase,heldRaw;
+    bool heldWasNr=false,cachedBeforeUi=false;
+    uint64_t constantsFrame=UINT64_MAX;
+    float constantsJitterX=0,constantsJitterY=0;
+    bool frameNr=false,lastNr=false,frameColor=false,previousColor=false;
     Surface badge;ComPtr<ID3D11BlendState> badgeBlend;
     uint64_t toastUntil=0;bool badgeDirty=true,showStatus=true;
-    std::atomic<UINT> pendingKeys{0};bool windowKeyEvents=false;bool previousKeys[3]{};
+    std::atomic<UINT> pendingKeys{0};bool windowKeyEvents=false;bool previousKeys[4]{};
+    bool neuralEnabled=false;
+    UINT neuralScale=100;
     Dlss dlss;
+    NeuralRendering neural;
+    ColorGrade colorGrade,previewGrade;
+    bool previewActive=false,previewOriginal=false,runtimePresent=false;
+    struct FileStamp {
+        DWORD low=0,high=0,sizeLow=0,sizeHigh=0;
+        bool present=false;
+        bool operator==(const FileStamp& o) const {
+            return present==o.present && low==o.low && high==o.high && sizeLow==o.sizeLow && sizeHigh==o.sizeHigh;
+        }
+    } settingsStamp,colorStamp,runtimeStamp;
+    uint64_t nextMetadataCheck=0;
+    bool forceSettingsRead=false;
+    bool colorScene=false, colorDirty=true;
+    uint64_t colorFrames=0;
     static constexpr const char* motionCode=R"(
 Buffer<float4> Previous : register(t0);
 cbuffer Frame : register(b0) {float2 Extent;float2 Jitter;};
@@ -90,19 +120,45 @@ float2 MotionPS(G v):SV_Target {
 Texture2D<float4> Source:register(t0);Texture2D<float4> Neural:register(t1);
 Texture2D<float> Mask:register(t2);Texture2D<float2> Motion:register(t3);
 Texture2D<float4> PreviousSource:register(t4);
-struct V{float4 p:SV_Position;};
-V FullVS(uint id:SV_VertexID){V v;v.p=float4(id==2?3:-1,id==1?3:-1,0,1);return v;}
+Texture2D<float> GuideDepth:register(t5);
+Texture2D<float4> PreviousDisplay:register(t6);
+SamplerState LinearClamp:register(s0);
+cbuffer GuideScale:register(b0){float2 MotionScale;};
+struct V{float4 p:SV_Position;float2 uv:TEXCOORD0;};
+V FullVS(uint id:SV_VertexID){V v;v.p=float4(id==2?3:-1,id==1?3:-1,0,1);v.uv=v.p.xy*float2(.5,-.5)+.5;return v;}
 float4 CopyPS(V v):SV_Target{return Source.Load(int3(v.p.xy,0));}
 float4 ComposePS(V v):SV_Target {int3 p=int3(v.p.xy,0);return lerp(Source.Load(p),Neural.Load(p),Mask.Load(p));}
+float4 ComposeScaledPS(V v):SV_Target {
+ int3 p=int3(v.p.xy,0);
+ return lerp(Source.Load(p),Neural.SampleLevel(LinearClamp,v.uv,0),Mask.Load(p));
+}
+struct Guides{float4 color:SV_Target0;float depth:SV_Target1;float2 motion:SV_Target2;};
+Guides GuidePS(V v) {
+ uint w,h;GuideDepth.GetDimensions(w,h);
+ int3 p=int3(min(uint2(v.uv*float2(w,h)),uint2(w-1,h-1)),0);
+ Guides guides;
+ guides.color=Source.SampleLevel(LinearClamp,v.uv,0);
+ // Read depth and motion from the same native pixel to preserve edge ownership.
+ guides.depth=GuideDepth.Load(p);
+ guides.motion=Motion.Load(p)*MotionScale;
+ return guides;
+}
 float4 DebugPS(V v):SV_Target {float2 mv=Motion.Load(int3(v.p.xy,0));return float4(0.5+mv/64,0.5,1);}
 float4 BadgePS(V v):SV_Target {float coverage=Source.Load(int3(int2(v.p.xy)-int2(20,20),0)).r;return float4(lerp(float3(.035,.045,.06),float3(.88,.95,1),coverage),lerp(.85,1,coverage));}
+// Compare against both kinds of frozen scene. Changed menu pixels stay native.
+bool MatchesFrozenScene(int2 p) {
+ float rawDiff=0,displayDiff=0;
+ const int2 offsets[5]={int2(0,0),int2(3,0),int2(-3,0),int2(0,3),int2(0,-3)};
+ for(uint i=0;i<5;i++){
+     int3 q=int3(p+offsets[i],0);float3 current=Source.Load(q).rgb;
+     float3 r=abs(current-PreviousSource.Load(q).rgb),d=abs(current-PreviousDisplay.Load(q).rgb);
+     rawDiff=max(rawDiff,max(r.x,max(r.y,r.z)));displayDiff=max(displayDiff,max(d.x,max(d.y,d.z)));
+ }
+ return min(rawDiff,displayDiff)<=1.5/255.0;
+}
 float4 HeldPS(V v):SV_Target {
- int2 p=int2(v.p.xy);float4 current=Source.Load(int3(p,0));
- // The paused game redraws its cached scene and may add new menus. Reuse the
- // processed pixels only where the raw scene and its neighbours still match.
- float difference=0;int2 offsets[5]={int2(0,0),int2(3,0),int2(-3,0),int2(0,3),int2(0,-3)};
- for(uint i=0;i<5;i++){float3 d=abs(Source.Load(int3(p+offsets[i],0)).rgb-PreviousSource.Load(int3(p+offsets[i],0)).rgb);difference=max(difference,max(d.x,max(d.y,d.z)));}
- return difference<=1.5/255.0&&Mask.Load(int3(p,0))>0.5?Neural.Load(int3(p,0)):current;
+ int2 p=int2(v.p.xy);
+ return MatchesFrozenScene(p)?Neural.SampleLevel(LinearClamp,v.uv,0):Source.Load(int3(p,0));
 }
 )";
     void BindFullscreen(ID3D11RenderTargetView* target,ID3D11PixelShader* ps,UINT w,UINT h) {
@@ -119,6 +175,81 @@ float4 HeldPS(V v):SV_Target {
         if(!motion.Create(device.Get(),w,h,DXGI_FORMAT_R16G16_FLOAT,rt)||!mask.Create(device.Get(),w,h,DXGI_FORMAT_R8_UNORM,rt)||!input.Create(device.Get(),w,h,DXGI_FORMAT_R8G8B8A8_UNORM,rt)||!output.Create(device.Get(),w,h,DXGI_FORMAT_R8G8B8A8_UNORM,D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_UNORDERED_ACCESS))return false;
         UpdateFrameConstants();
         Log("render surfaces extent=%ux%u history_limit_mb=%zu",w,h,historyLimit/1024/1024);return true;
+    }
+    bool ColorReady() const {
+        return !previewOriginal && (previewActive?previewGrade:colorGrade).active && gradeConstants && !debug && !traceOnly && !captureOnly;
+    }
+    static bool ColorFormat(DXGI_FORMAT format) {
+        return format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM;
+    }
+    void BindGrade() {
+        if(colorDirty){
+            context->UpdateSubresource(gradeConstants.Get(),0,nullptr,&(previewActive?previewGrade:colorGrade).values,0,0);
+            colorDirty=false;
+        }
+        auto buffer=gradeConstants.Get();
+        context->PSSetConstantBuffers(1,1,&buffer);
+    }
+    void RecordColorFrame() {
+        ++colorFrames;
+        if(previewActive)return;
+        frameColor=true;
+        if(!previousColor||colorFrames%7200==0)Log("DIVA color grading applied before game UI");
+    }
+    void ObserveColorScene(ID3D11DeviceContext* c) {
+        UINT count=1; D3D11_VIEWPORT view{};
+        c->RSGetViewports(&count,&view);
+        if(count!=1||view.Width!=float(screenWidth)||view.Height!=float(screenHeight))return;
+        ComPtr<ID3D11DepthStencilView> depth;
+        c->OMGetRenderTargets(0,nullptr,&depth);
+        if(!depth)return;
+        ComPtr<ID3D11DepthStencilState> state;
+        c->OMGetDepthStencilState(&state,nullptr);
+        D3D11_DEPTH_STENCIL_DESC depthState{};
+        if(state)state->GetDesc(&depthState);
+        if(!state||depthState.DepthEnable)colorScene=true;
+    }
+    bool MatchCopySurface(Surface& surface,const D3D11_TEXTURE2D_DESC& desc) {
+        D3D11_TEXTURE2D_DESC existing{};
+        if(surface.texture)surface.texture->GetDesc(&existing);
+        if(surface.srv && existing.Width==desc.Width && existing.Height==desc.Height && existing.Format==desc.Format)return true;
+        surface={};
+        return surface.Create(device.Get(),desc.Width,desc.Height,desc.Format,D3D11_BIND_SHADER_RESOURCE);
+    }
+    void CacheScene(ID3D11Texture2D* rendered,const D3D11_TEXTURE2D_DESC& desc,
+                    ID3D11ShaderResourceView* raw,ID3D11ShaderResourceView* base,bool beforeUi,bool nr) {
+        cachedDisplayValid=MatchCopySurface(cachedDisplay,desc);
+        if(!cachedDisplayValid)return;
+        context->CopyResource(cachedDisplay.texture.Get(),rendered);
+        heldRaw=raw;heldBase=base;cachedBeforeUi=beforeUi;heldWasNr=nr;
+    }
+    bool GradeUnfilteredScene(ID3D11Texture2D* color, ID3D11RenderTargetView* target,
+                              const D3D11_TEXTURE2D_DESC& desc, DrawCall call) {
+        if(!MatchCopySurface(colorCopy,desc))return false;
+        PipelineState original(context.Get());
+        context->CopyResource(colorCopy.texture.Get(),color);
+        auto source=colorCopy.srv.Get();
+        context->PSSetShaderResources(0,1,&source);
+        const bool grade=ColorReady();
+        if(grade)BindGrade();
+        BindFullscreen(target,grade?gradeOnlyPS.Get():copyPS.Get(),desc.Width,desc.Height);
+        call(context.Get(),false,3,0,0);
+        CacheScene(color,desc,source,source,true,false);
+        if(grade)RecordColorFrame();
+        return true;
+    }
+    void InitializeGrade(ID3D11Device* d) {
+        std::string source=fullscreenCode;
+        source+=colorGradeCode;
+        constexpr const char* entries[]={"GradeOnlyPS","GradeComposePS","GradeComposeScaledPS","GradeHeldPS"};
+        ComPtr<ID3D11PixelShader>* shaders[]={&gradeOnlyPS,&gradeComposePS,&gradeScaledPS,&gradeHeldPS};
+        for(size_t i=0;i<std::size(entries);++i){
+            auto shader=Compile(source.c_str(),entries[i],"ps_5_0");
+            if(!shader||FAILED(d->CreatePixelShader(shader->GetBufferPointer(),shader->GetBufferSize(),nullptr,shaders[i]->ReleaseAndGetAddressOf())))return;
+        }
+        D3D11_BUFFER_DESC desc{};
+        desc.ByteWidth=sizeof(ColorGrade::Parameters); desc.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
+        if(FAILED(d->CreateBuffer(&desc,nullptr,&gradeConstants)))Log("Color grading constant buffer creation failed");
     }
     bool CopyDepth() {
         if(!sceneDepth)return false;
@@ -139,10 +270,60 @@ float4 HeldPS(V v):SV_Target {
         context->CopyResource(depthCopy.Get(),sceneDepth.Get());return true;
     }
     static float Halton(UINT index,UINT base){float value=0,fraction=1;while(index){fraction/=float(base);value+=fraction*float(index%base);index/=base;}return value;}
-    void UpdateFrameConstants(){float values[4]={float(width),float(height),jitterX,jitterY};context->UpdateSubresource(constants.Get(),0,nullptr,values,0,0);}
+    void UpdateFrameConstants(){
+        if(constantsFrame==frame&&constantsJitterX==jitterX&&constantsJitterY==jitterY)return;
+        constantsFrame=frame;
+        constantsJitterX=jitterX;
+        constantsJitterY=jitterY;
+        const float values[4]={float(width),float(height),jitterX,jitterY};
+        context->UpdateSubresource(constants.Get(),0,nullptr,values,0,0);
+    }
+    static FileStamp Stamp(const std::wstring& path) {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if(!GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&data))return {};
+        return {data.ftLastWriteTime.dwLowDateTime,data.ftLastWriteTime.dwHighDateTime,
+                data.nFileSizeLow,data.nFileSizeHigh,true};
+    }
+    void CheckSettings() {
+        const auto now=GetTickCount64();
+        if(!forceSettingsRead && now<nextMetadataCheck)return;
+        nextMetadataCheck=now+500;
+        const auto dir=ModDirectory();
+        auto settings=Stamp(dir+L"\\settings.ini"),colors=Stamp(dir+L"\\color.ini");
+        auto runtime=Stamp(dir+L"\\nr-runtime\\nvngx_dlssnr.dll");
+        if(forceSettingsRead || !(settings==settingsStamp) || !(colors==colorStamp) || !(runtime==runtimeStamp))ReadSettings();
+        settingsStamp=settings;colorStamp=colors;runtimeStamp=runtime;forceSettingsRead=false;
+    }
     void ReadSettings(){
         const auto ini=ModDirectory()+L"\\settings.ini";
+        ReadPanelHotkeys(ini);
+        const bool gradeChanged=colorGrade.Read();
+        if(gradeChanged || configuredFlags<0){
+            colorDirty=true;
+            previousColor=false;
+            Log("Color grading effective=%d",colorGrade.active);
+        }
         showStatus=GetPrivateProfileIntW(L"DLSS",L"ShowStatus",1,ini.c_str())!=0;
+        const auto runtime=ModDirectory()+L"\\nr-runtime\\nvngx_dlssnr.dll";
+        const auto hasRuntime=GetFileAttributesW(runtime.c_str())!=INVALID_FILE_ATTRIBUTES;
+        runtimePresent=hasRuntime;
+        const bool nr=GetPrivateProfileIntW(L"DLSS",L"NeuralRendering",hasRuntime?1:0,ini.c_str())!=0;
+        if(nr!=neuralEnabled){neuralEnabled=nr;neural.ResetHistory();cachedDisplayValid=false;ShowToast();Log("NR requested=%d",neuralEnabled);}
+        const UINT scale=GetPrivateProfileIntW(L"DLSS",L"NeuralResolutionScale",100,ini.c_str())==85?85u:100u;
+        if(scale!=neuralScale){
+            neuralScale=scale;neural.ResetHistory();cachedDisplayValid=false;
+            Log("NR resolution requested=%u%%",neuralScale);
+        }
+        neural.SetProfiling(GetPrivateProfileIntW(L"DLSS",L"NeuralProfile",0,ini.c_str())!=0);
+        auto percent = [&](const wchar_t* key, int fallback, int minimum) {
+            int value = static_cast<int>(GetPrivateProfileIntW(L"DLSS", key, fallback, ini.c_str()));
+            return std::clamp(value, minimum, 100);
+        };
+        const UINT style = static_cast<UINT>(std::clamp(static_cast<int>(
+            GetPrivateProfileIntW(L"DLSS", L"NeuralStyle", 2, ini.c_str())), 0, 2));
+        if(neural.SetTuning({percent(L"NeuralIntensity", 100, 0), percent(L"NeuralLocalTone", 100, 0),
+                            percent(L"NeuralLocalStructure", 100, 0), percent(L"NeuralSkinStructure", -100, -100), style}))
+            cachedDisplayValid=false;
         int flags=(GetPrivateProfileIntW(L"DLSS",L"Enable",1,ini.c_str())?1:0)|(GetPrivateProfileIntW(L"DLSS",L"DebugMotion",0,ini.c_str())?2:0)|(GetPrivateProfileIntW(L"DLSS",L"TraceOnly",0,ini.c_str())?4:0)|(GetPrivateProfileIntW(L"DLSS",L"CaptureOnly",0,ini.c_str())?8:0);
         if(flags==configuredFlags)return;
         configuredFlags=flags;enabled=(flags&1)!=0;debug=(flags&2)!=0;traceOnly=(flags&4)!=0;captureOnly=(flags&8)!=0;
@@ -154,7 +335,11 @@ float4 HeldPS(V v):SV_Target {
         if(!showStatus||GetTickCount64()>toastUntil)return;
         PipelineState original(context.Get());
         if(badgeDirty){
-            const wchar_t* message=debug?L"运动矢量预览   F5 返回":enabled&&!traceOnly&&!captureOnly?L"DLSS / DLAA 已开启   F4 切换":L"DLSS / DLAA 已关闭   F4 切换";
+            const wchar_t* message=debug?L"运动矢量预览   F5 返回":
+                (!enabled||traceOnly||captureOnly)?L"DLAA 已关闭   F4 切换":
+                !neuralEnabled?L"DLAA 已开启   F4 切换":
+                neural.Unavailable()?L"神经渲染不可用 · DLAA 已开启":
+                neural.Frames()?L"神经渲染已开启   F7 切换":L"DLAA 已开启 · 神经渲染准备中";
             HDC dc=CreateCompatibleDC(nullptr);if(!dc)return;
             HFONT font=CreateFontW(-18,0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,L"Microsoft YaHei UI");
             auto oldFont=SelectObject(dc,font);SIZE size{};GetTextExtentPoint32W(dc,message,int(wcslen(message)),&size);
@@ -175,7 +360,7 @@ float4 HeldPS(V v):SV_Target {
     }
 public:
     void UseWindowKeyEvents(bool value){windowKeyEvents=value;}
-    void QueueKey(UINT key){if(key>=VK_F4&&key<=VK_F6)pendingKeys.fetch_or(1u<<(key-VK_F4));}
+    void QueueKey(UINT key){if(key>=VK_F4&&key<=VK_F7)pendingKeys.fetch_or(1u<<(key-VK_F4));}
     struct ViewportRestore {
         ID3D11DeviceContext* c=nullptr;D3D11_VIEWPORT viewport{};
         ~ViewportRestore(){if(c)c->RSSetViewports(1,&viewport);}
@@ -199,11 +384,12 @@ public:
     void Initialize(ID3D11Device* d,ID3D11DeviceContext* c) {
         if(initialized)return;device=d;context=c;
         const auto ini=ModDirectory()+L"\\settings.ini";
-        ReadSettings();
+        forceSettingsRead=true;CheckSettings();
         historyLimit=size_t(std::clamp(GetPrivateProfileIntW(L"DLSS",L"HistoryMB",128,ini.c_str()),32u,512u))*1024*1024;
         auto gs=Compile(motionCode,"MotionGS","gs_5_0"),ps=Compile(motionCode,"MotionPS","ps_5_0"),capture=Compile(motionCode,"CaptureGS","gs_5_0");
         auto vs=Compile(fullscreenCode,"FullVS","vs_5_0"),cp=Compile(fullscreenCode,"CopyPS","ps_5_0"),np=Compile(fullscreenCode,"ComposePS","ps_5_0"),dp=Compile(fullscreenCode,"DebugPS","ps_5_0"),hp=Compile(fullscreenCode,"HeldPS","ps_5_0"),bp=Compile(fullscreenCode,"BadgePS","ps_5_0");
-        if(!gs||!ps||!vs||!cp||!np||!dp||!capture||!hp||!bp){failed=true;return;}
+        auto guide=Compile(fullscreenCode,"GuidePS","ps_5_0"),scaled=Compile(fullscreenCode,"ComposeScaledPS","ps_5_0");
+        if(!gs||!ps||!vs||!cp||!np||!dp||!capture||!hp||!bp||!guide||!scaled){failed=true;return;}
         HRESULT hr=d->CreateGeometryShader(gs->GetBufferPointer(),gs->GetBufferSize(),nullptr,&motionGS);
         D3D11_SO_DECLARATION_ENTRY streamEntry{0,"SV_Position",0,0,4,0};UINT streamStride=16;
         if(SUCCEEDED(hr))hr=d->CreateGeometryShaderWithStreamOutput(capture->GetBufferPointer(),capture->GetBufferSize(),&streamEntry,1,&streamStride,1,D3D11_SO_NO_RASTERIZED_STREAM,nullptr,&captureStream);
@@ -214,6 +400,8 @@ public:
         if(SUCCEEDED(hr))hr=d->CreatePixelShader(dp->GetBufferPointer(),dp->GetBufferSize(),nullptr,&debugPS);
         if(SUCCEEDED(hr))hr=d->CreatePixelShader(hp->GetBufferPointer(),hp->GetBufferSize(),nullptr,&heldPS);
         if(SUCCEEDED(hr))hr=d->CreatePixelShader(bp->GetBufferPointer(),bp->GetBufferSize(),nullptr,&badgePS);
+        if(SUCCEEDED(hr))hr=d->CreatePixelShader(guide->GetBufferPointer(),guide->GetBufferSize(),nullptr,&guidePS);
+        if(SUCCEEDED(hr))hr=d->CreatePixelShader(scaled->GetBufferPointer(),scaled->GetBufferSize(),nullptr,&composeScaledPS);
         D3D11_DEPTH_STENCIL_DESC ds{};ds.DepthEnable=TRUE;ds.DepthFunc=D3D11_COMPARISON_EQUAL;ds.DepthWriteMask=D3D11_DEPTH_WRITE_MASK_ZERO;
         if(SUCCEEDED(hr))hr=d->CreateDepthStencilState(&ds,&equalDepth);ds.DepthEnable=FALSE;if(SUCCEEDED(hr))hr=d->CreateDepthStencilState(&ds,&noDepth);
         D3D11_BLEND_DESC bd{};bd.RenderTarget[0].RenderTargetWriteMask=D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -225,8 +413,32 @@ public:
         if(SUCCEEDED(hr))hr=d->CreateRasterizerState(&rs,&fullscreenRaster);
         D3D11_BUFFER_DESC cb{};cb.ByteWidth=16;cb.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
         if(SUCCEEDED(hr))hr=d->CreateBuffer(&cb,nullptr,&constants);
+        if(SUCCEEDED(hr))hr=d->CreateBuffer(&cb,nullptr,&guideConstants);
+        D3D11_SAMPLER_DESC sampler{};
+        sampler.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        sampler.AddressU=sampler.AddressV=sampler.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler.ComparisonFunc=D3D11_COMPARISON_NEVER;
+        sampler.MaxLOD=D3D11_FLOAT32_MAX;
+        if(SUCCEEDED(hr))hr=d->CreateSamplerState(&sampler,&linearClamp);
         if(FAILED(hr)){Log("renderer init failed=%08X",hr);failed=true;return;}
-        initialized=true;Log("renderer initialized native geometry capture; F4 DLSS, F5 motion, F6 reset");
+        InitializeGrade(d);
+        initialized=true;Log("renderer initialized native geometry capture; configured panel hotkeys loaded");
+    }
+    void NotifyConfig(){forceSettingsRead=true;}
+    void SetColorPreview(const int* values,unsigned int count,bool original) {
+        if(values && count!=ColorGrade::Count)return;
+        if(values)previewGrade.Set(values);
+        previewActive=values!=nullptr;previewOriginal=original;colorDirty=true;
+    }
+    unsigned int PanelStatus() const {
+        if(failed)return 10;
+        if(!initialized)return 0;
+        if(debug||traceOnly||captureOnly)return 9;
+        if(!neuralEnabled)return 1;
+        if(!enabled)return configuredFlags&1?10:2;
+        if(!runtimePresent)return 3;
+        if(neural.Unavailable())return neural.StatusCode();
+        return lastNr?8:7;
     }
     void BeginOverlay(){++overlayDepth;}
     void EndOverlay(){if(overlayDepth)--overlayDepth;}
@@ -234,20 +446,24 @@ public:
     // The game binds its final scene target inside pass_sprite. Resolve at the
     // first real UI draw, after those bindings are applied, before any glyphs.
     void ResolveBeforeUI(ID3D11DeviceContext* c,DrawCall call){
-        if(!overlayDepth||resolvedBeforeUI||c!=context.Get()||!initialized||failed||captureOnly||traceOnly||(!enabled&&!debug))return;
+        if(!overlayDepth||resolvedBeforeUI||c!=context.Get()||!initialized||failed||captureOnly||traceOnly||(!enabled&&!debug&&!ColorReady()&&!previewActive&&!cachedDisplayValid))return;
         ComPtr<ID3D11RenderTargetView> target;c->OMGetRenderTargets(1,&target,nullptr);if(!target)return;
         ComPtr<ID3D11Resource> resource;target->GetResource(&resource);ComPtr<ID3D11Texture2D> color;resource.As(&color);if(!color)return;
         D3D11_TEXTURE2D_DESC desc{};color->GetDesc(&desc);
         if(desc.Width!=screenWidth||desc.Height!=screenHeight||desc.SampleDesc.Count!=1)return;
-        ProcessOutput(color.Get(),call,framePublished,frameHeld);
+        ProcessOutput(color.Get(),call,framePublished,frameHeld,true);
         resolvedBeforeUI=framePublished||frameHeld;
+        if(!resolvedBeforeUI&&colorScene&&(ColorReady()||previewActive)&&ColorFormat(desc.Format))
+            resolvedBeforeUI=GradeUnfilteredScene(color.Get(),target.Get(),desc,call);
         if(frame<12||frame%120==0)Log("pre-UI resolve frame=%llu target=%p format=%u published=%d held=%d",frame,color.Get(),desc.Format,framePublished,frameHeld);
     }
     void AfterDraw(ID3D11DeviceContext* c,bool indexed,UINT count,UINT start,INT base,DrawCall call) {
-        if(c!=context.Get()||!initialized||failed||(!enabled&&!debug&&!traceOnly&&!captureOnly)||count<3||count>300000)return;
+        if(c!=context.Get()||!initialized||failed||(!enabled&&!debug&&!traceOnly&&!captureOnly&&!ColorReady()&&!previewActive&&!cachedDisplayValid)||count<3||count>300000)return;
         ++totalDraws;
         if(overlayDepth){++uiDraws;return;}
         if(resolvedBeforeUI)return;
+        if(!colorScene&&(ColorReady()||previewActive||cachedDisplayValid))ObserveColorScene(c);
+        if(!enabled&&!debug&&!traceOnly&&!captureOnly)return;
         D3D11_PRIMITIVE_TOPOLOGY topology;c->IAGetPrimitiveTopology(&topology);if(topology!=D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST&&topology!=D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP)return;
         UINT vpCount=1;D3D11_VIEWPORT vp{};c->RSGetViewports(&vpCount,&vp);
         if(viewportDiagnostics++<16)Log("draw viewport=%gx%g origin=%g,%g screen=%ux%u topology=%u count=%u",vp.Width,vp.Height,vp.TopLeftX,vp.TopLeftY,screenWidth,screenHeight,topology,count);
@@ -314,7 +530,39 @@ public:
         c->OMSetRenderTargets(8,rt,depth.Get());c->OMSetDepthStencilState(originalDepth.Get(),stencil);c->OMSetBlendState(originalBlend.Get(),blend,sampleMask);
         record.frame=frame;record.write=1-record.write;++nativeDraws;releaseRT();
     }
-    void ProcessOutput(ID3D11Texture2D* back,DrawCall call,bool& published,bool& held){
+    ID3D11ShaderResourceView* ProcessNeural(ID3D11ShaderResourceView* color, DrawCall call) {
+        const auto scaled = [&](UINT pixels) { return std::max(1u, (pixels * neuralScale + 50) / 100); };
+        const UINT nrWidth = scaled(width), nrHeight = scaled(height);
+        if (!neural.Prepare(device.Get(), nrWidth, nrHeight)) return nullptr;
+        neural.BeginProfile(context.Get());
+        if (neuralScale == 100) {
+            context->PSSetShaderResources(0, 1, &color);
+            BindFullscreen(neural.ColorTarget(), copyPS.Get(), width, height);
+            call(context.Get(), false, 3, 0, 0);
+            auto depth = depthSRV.Get();
+            context->PSSetShaderResources(0, 1, &depth);
+            BindFullscreen(neural.DepthTarget(), copyPS.Get(), width, height);
+            call(context.Get(), false, 3, 0, 0);
+        } else {
+            BindFullscreen(neural.ColorTarget(), guidePS.Get(), nrWidth, nrHeight);
+            ID3D11RenderTargetView* guides[] = {neural.ColorTarget(), neural.DepthTarget(), neural.MotionTarget()};
+            context->OMSetRenderTargets(UINT(std::size(guides)), guides, nullptr);
+            ID3D11ShaderResourceView* inputs[] = {color, nullptr, nullptr, motion.srv.Get(), nullptr, depthSRV.Get()};
+            context->PSSetShaderResources(0, UINT(std::size(inputs)), inputs);
+            const float scale[] = {float(nrWidth) / width, float(nrHeight) / height, 0, 0};
+            context->UpdateSubresource(guideConstants.Get(), 0, nullptr, scale, 0, 0);
+            auto cb = guideConstants.Get();
+            auto sampler = linearClamp.Get();
+            context->PSSetConstantBuffers(0, 1, &cb);
+            context->PSSetSamplers(0, 1, &sampler);
+            call(context.Get(), false, 3, 0, 0);
+        }
+        ID3D11ShaderResourceView* empty[6]{};
+        context->PSSetShaderResources(0, UINT(std::size(empty)), empty);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        return neural.Run(context.Get(), neuralScale == 100 ? motion.texture.Get() : nullptr, reset);
+    }
+    void ProcessOutput(ID3D11Texture2D* back,DrawCall call,bool& published,bool& held,bool beforeUi=false){
         if(!back)return;D3D11_TEXTURE2D_DESC bd{};back->GetDesc(&bd);
         if(nativeDraws&&motion.texture&&(enabled||debug)&&!captureOnly){
             if(back&&bd.Width==width&&bd.Height==height&&bd.SampleDesc.Count==1){
@@ -328,56 +576,90 @@ public:
                     bool ok=debug||(enabled&&dlss.Ready(device.Get(),context.Get(),width,height)&&dlss.Run(context.Get(),input.texture.Get(),output.texture.Get(),depthCopy.Get(),motion.texture.Get(),reset,jitterX,jitterY));
                     if(!ok&&enabled){enabled=false;ShowToast();Log("DLSS unavailable; viewport jitter disabled for subsequent frames");}
                     if(ok){
+                        auto filtered=output.srv.Get();
+                        bool usedNeural=false;
+                        if(beforeUi&&neuralEnabled&&!debug){
+                            const bool wasUnavailable=neural.Unavailable();
+                            const auto previousNrFrames=neural.Frames();
+                            if(auto nr=ProcessNeural(filtered,call)){
+                                filtered=nr;
+                                usedNeural=true;
+                            }
+                            if((!wasUnavailable&&neural.Unavailable())||(!previousNrFrames&&neural.Frames()))ShowToast();
+                        }
                         ComPtr<ID3D11RenderTargetView> backRT;device->CreateRenderTargetView(back,nullptr,&backRT);
-                        if(backRT){ID3D11ShaderResourceView* views[]={backCopy.srv.Get(),output.srv.Get(),mask.srv.Get(),motion.srv.Get()};context->PSSetShaderResources(0,4,views);BindFullscreen(backRT.Get(),debug?debugPS.Get():composePS.Get(),width,height);call(context.Get(),false,3,0,0);published=true;reset=false;if(!debug&&++dlssFrames==1)ShowToast();}
+                        if(backRT){
+                            ID3D11ShaderResourceView* views[]={backCopy.srv.Get(),filtered,mask.srv.Get(),motion.srv.Get()};
+                            context->PSSetShaderResources(0,4,views);
+                            auto composite=debug?debugPS.Get():composePS.Get();
+                            const bool scaledOutput=usedNeural&&neuralScale!=100;
+                            if(scaledOutput){
+                                auto sampler=linearClamp.Get();
+                                context->PSSetSamplers(0,1,&sampler);
+                                composite=composeScaledPS.Get();
+                            }
+                            const bool grade=beforeUi&&ColorReady()&&ColorFormat(bd.Format);
+                            if(grade){
+                                BindGrade();
+                                composite=scaledOutput?gradeScaledPS.Get():gradeComposePS.Get();
+                            }
+                            BindFullscreen(backRT.Get(),composite,width,height);call(context.Get(),false,3,0,0);
+                            if(grade)RecordColorFrame();
+                            frameNr=usedNeural;
+                            CacheScene(back,bd,backCopy.srv.Get(),debug?nullptr:filtered,beforeUi,usedNeural);
+                            published=true;reset=false;if(!debug&&++dlssFrames==1)ShowToast();
+                        }
+                        if(usedNeural)neural.EndProfile(context.Get(),backRT!=nullptr);
                     }
                     context->PSSetShaderResources(0,4,empty);context->OMSetRenderTargets(0,nullptr,nullptr);
-                    if(published){
-                        D3D11_TEXTURE2D_DESC cachedDesc{};if(cachedDisplay.texture)cachedDisplay.texture->GetDesc(&cachedDesc);
-                        if(!cachedDisplay.texture||cachedDesc.Format!=bd.Format){cachedDisplay={};cachedDisplay.Create(device.Get(),width,height,bd.Format,D3D11_BIND_SHADER_RESOURCE);}
-                        if(cachedDisplay.texture){context->CopyResource(cachedDisplay.texture.Get(),back);cachedDisplayValid=true;}
-                    }
                 }
             }
             if(!published)cachedDisplayValid=false;
-        }else if(!nativeDraws&&cachedDisplayValid&&(enabled||debug)&&!captureOnly){
-            if(back&&bd.Width==width&&bd.Height==height){
-                PipelineState original(context.Get());
-                D3D11_TEXTURE2D_DESC previous{};if(pausedRaw.texture)pausedRaw.texture->GetDesc(&previous);
-                if(!pausedRaw.texture||previous.Format!=bd.Format){pausedRaw={};if(!pausedRaw.Create(device.Get(),width,height,bd.Format,D3D11_BIND_SHADER_RESOURCE))return;}
-                context->CopyResource(pausedRaw.texture.Get(),back);
-                auto raw=pausedRaw.srv.Get();context->PSSetShaderResources(0,1,&raw);BindFullscreen(input.rtv.Get(),copyPS.Get(),width,height);call(context.Get(),false,3,0,0);
-                ID3D11ShaderResourceView* nullView=nullptr;context->PSSetShaderResources(0,1,&nullView);context->OMSetRenderTargets(0,nullptr,nullptr);
-                ComPtr<ID3D11RenderTargetView> backRT;device->CreateRenderTargetView(back,nullptr,&backRT);
-                if(backRT){
-                    ID3D11ShaderResourceView* views[]={input.srv.Get(),cachedDisplay.srv.Get(),mask.srv.Get(),nullptr,backCopy.srv.Get()};
-                    context->PSSetShaderResources(0,5,views);BindFullscreen(backRT.Get(),heldPS.Get(),width,height);call(context.Get(),false,3,0,0);
-                    ID3D11ShaderResourceView* empty[5]{};context->PSSetShaderResources(0,5,empty);context->OMSetRenderTargets(0,nullptr,nullptr);held=true;
-                }
-            }
+        }else if(!nativeDraws && cachedDisplayValid && !captureOnly && !colorScene){
+            // Only regrade prior to UI. At Present, a changed menu retains its own pixels.
+            D3D11_TEXTURE2D_DESC frozen{};cachedDisplay.texture->GetDesc(&frozen);
+            if(bd.Width!=frozen.Width||bd.Height!=frozen.Height||bd.Format!=frozen.Format||bd.SampleDesc.Count!=1)return;
+            PipelineState original(context.Get());
+            if(!MatchCopySurface(pausedRaw,bd))return;
+            ComPtr<ID3D11RenderTargetView> target;
+            if(FAILED(device->CreateRenderTargetView(back,nullptr,&target)))return;
+            context->CopyResource(pausedRaw.texture.Get(),back);
+            const bool canRegrade=beforeUi&&cachedBeforeUi&&heldBase&&!debug;
+            auto base=canRegrade?heldBase.Get():cachedDisplay.srv.Get();
+            ID3D11ShaderResourceView* views[]={pausedRaw.srv.Get(),base,nullptr,nullptr,heldRaw.Get(),nullptr,cachedDisplay.srv.Get()};
+            context->PSSetShaderResources(0,UINT(std::size(views)),views);
+            auto sampler=linearClamp.Get();context->PSSetSamplers(0,1,&sampler);
+            const bool grade=canRegrade&&ColorReady()&&ColorFormat(bd.Format);
+            if(grade)BindGrade();
+            BindFullscreen(target.Get(),grade?gradeHeldPS.Get():heldPS.Get(),bd.Width,bd.Height);
+            call(context.Get(),false,3,0,0);
+            if(grade)RecordColorFrame();
+            held=true;frameNr=heldWasNr;
         }
     }
     void Present(IDXGISwapChain* swap,DrawCall call) {
         if(!initialized||failed)return;
         UINT keys=pendingKeys.exchange(0);
-        if(!windowKeyEvents){
-            DWORD foregroundPid=0;GetWindowThreadProcessId(GetForegroundWindow(),&foregroundPid);
-            for(UINT i=0;i<3;++i){bool down=(GetAsyncKeyState(VK_F4+int(i))&0x8000)!=0;if(foregroundPid==GetCurrentProcessId()&&down&&!previousKeys[i])keys|=1u<<i;previousKeys[i]=down;}
-        }
-        if(keys&1){enabled=!enabled;reset=true;history.clear();historyBytes=0;PersistSetting(L"Enable",enabled);configuredFlags=(configuredFlags&~1)|(enabled?1:0);ShowToast();Log("DLSS toggle=%d",enabled);}
-        if(keys&2){debug=!debug;PersistSetting(L"DebugMotion",debug);configuredFlags=(configuredFlags&~2)|(debug?2:0);ShowToast();Log("motion debug=%d",debug);}
+        if(!windowKeyEvents)keys|=PollPanelHotkeys(previousKeys);
+        if(keys&1){enabled=!enabled;reset=true;history.clear();historyBytes=0;cachedDisplayValid=false;PersistSetting(L"Enable",enabled);configuredFlags=(configuredFlags&~1)|(enabled?1:0);ShowToast();Log("DLSS toggle=%d",enabled);}
+        if(keys&2){debug=!debug;cachedDisplayValid=false;PersistSetting(L"DebugMotion",debug);configuredFlags=(configuredFlags&~2)|(debug?2:0);ShowToast();Log("motion debug=%d",debug);}
         if(keys&4){history.clear();historyBytes=0;reset=true;Log("temporal history reset");}
+        if(keys&8){neuralEnabled=!neuralEnabled;neural.ResetHistory();cachedDisplayValid=false;PersistSetting(L"NeuralRendering",neuralEnabled);ShowToast();Log("NR requested=%d",neuralEnabled);}
         if(!resolvedBeforeUI&&!uiDraws){
             ComPtr<ID3D11Texture2D> back;swap->GetBuffer(0,IID_PPV_ARGS(&back));ProcessOutput(back.Get(),call,framePublished,frameHeld);
         }
         bool published=framePublished,held=frameHeld;
+        if(colorScene && !published && !ColorReady() && !previewActive)cachedDisplayValid=false;
+        lastNr=published&&frameNr;previousColor=frameColor;frameNr=frameColor=false;
         RenderBadge(swap,call);
         if(frame<12||frame%120==0)Log("frame=%llu calls=%u geometry=%u with_history=%u ui=%u jittered=%u jitter=%g,%g cache_mb=%zu evaluate=%08X publish=%d held=%d extent=%ux%u",frame,totalDraws,nativeDraws,historyDraws,uiDraws,jitteredDraws,jitterX,jitterY,historyBytes/1024/1024,dlss.lastResult,published,held,width,height);
         for(auto i=history.begin();i!=history.end();){if(i->second.frame+120<frame){historyBytes-=i->second.bytes;i=history.erase(i);}else ++i;}
-        if(!nativeDraws)reset=true;nativeDraws=historyDraws=uiDraws=totalDraws=jitteredDraws=0;resolvedBeforeUI=framePublished=frameHeld=false;jitterX=jitterY=0;occurrences.clear();clear=true;++frame;
-        if(frame%120==0)ReadSettings();
+        if(!nativeDraws)reset=true;nativeDraws=historyDraws=uiDraws=totalDraws=jitteredDraws=0;resolvedBeforeUI=framePublished=frameHeld=colorScene=false;jitterX=jitterY=0;occurrences.clear();clear=true;++frame;
+        CheckSettings();
     }
-    void Resize(){dlss.Resize();history.clear();occurrences.clear();historyBytes=0;motion={};mask={};input={};output={};backCopy={};pausedRaw={};cachedDisplay={};cachedDisplayValid=false;depthCopy.Reset();depthSRV.Reset();sceneDepth.Reset();width=height=0;clear=true;reset=true;resolvedBeforeUI=framePublished=frameHeld=false;}
-    void Shutdown(){enabled=debug=false;Resize();dlss.Shutdown(device.Get());}
+    void Resize(){dlss.Resize();neural.ResetHistory();history.clear();occurrences.clear();historyBytes=0;motion={};mask={};input={};output={};backCopy={};pausedRaw={};colorCopy={};cachedDisplay={};heldBase.Reset();heldRaw.Reset();cachedDisplayValid=false;constantsFrame=UINT64_MAX;depthCopy.Reset();depthSRV.Reset();sceneDepth.Reset();width=height=0;clear=true;reset=true;resolvedBeforeUI=framePublished=frameHeld=colorScene=false;}
+    void Shutdown(){enabled=debug=false;neural.Shutdown();Resize();dlss.Shutdown(device.Get());}
     uint64_t SuccessfulDlssFrames() const {return dlssFrames;}
+    uint64_t SuccessfulNrFrames() const {return neural.Frames();}
+    uint64_t SuccessfulColorFrames() const {return colorFrames;}
 };
