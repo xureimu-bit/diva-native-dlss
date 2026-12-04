@@ -1,0 +1,6 @@
+enabled = true
+name = "Diva Mod Panels"
+description = "Ctrl+F8 opens the standalone DLSS and physics settings panels."
+version = "0.1.7"
+author = "Diva Mod Panels contributors"
+dll = ["DivaModPanels.dll"]

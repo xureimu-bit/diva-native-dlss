@@ -7,6 +7,7 @@ namespace {
 HMODULE module=nullptr;
 std::mutex logMutex;
 Renderer& renderer=*new Renderer();
+PanelChannel panelChannel;
 std::atomic<bool> stopped{false},started{false};
 ID3D11Device* gameDevice=nullptr;
 ID3D11DeviceContext* gameContext=nullptr;
@@ -45,7 +46,11 @@ HWND gameWindow=nullptr;WNDPROC originalWindowProc=nullptr;
 LRESULT CALLBACK GameWindowProc(HWND window,UINT message,WPARAM w,LPARAM l){
     // Bit 30 marks repeated key-down messages. The first press is queued even
     // if key-up happens before the next rendered frame. Alt+F4 passes through.
-    if(!stopped&&message==WM_KEYDOWN&&!(l&(LPARAM(1)<<30))&&w>=VK_F4&&w<=VK_F6)renderer.QueueKey(UINT(w));
+    if(!stopped && message==WM_KEYDOWN && !(l&(LPARAM(1)<<30)) && w>=VK_F1 && w<=VK_F12){
+        const UINT key=ResolvePanelKey(panelKeys.load(std::memory_order_relaxed),UINT(w),
+            GetKeyState(VK_CONTROL)<0,GetKeyState(VK_SHIFT)<0,GetKeyState(VK_MENU)<0);
+        if(key)renderer.QueueKey(key);
+    }
     return CallWindowProcW(originalWindowProc,window,message,w,l);
 }
 
@@ -144,7 +149,11 @@ void Install(ID3D11Device* d,ID3D11DeviceContext* c,IDXGISwapChain* s){
 std::wstring ModDirectory(){wchar_t p[MAX_PATH]{};GetModuleFileNameW(module,p,MAX_PATH);std::wstring s(p);return s.substr(0,s.find_last_of(L"\\/"));}
 std::wstring GameDirectory(){wchar_t p[MAX_PATH]{};GetModuleFileNameW(nullptr,p,MAX_PATH);std::wstring s(p);return s.substr(0,s.find_last_of(L"\\/"));}
 void Log(const char* format,...){std::lock_guard<std::mutex> lock(logMutex);char b[2048]{};va_list a;va_start(a,format);vsnprintf_s(b,sizeof(b),_TRUNCATE,format,a);va_end(a);FILE* f=nullptr;_wfopen_s(&f,(ModDirectory()+L"\\DivaNativeDLSS.log").c_str(),L"a");if(f){fprintf(f,"%s\n",b);fclose(f);}}
-extern "C" __declspec(dllexport) void Init(){if(started.exchange(true))return;Log("DivaNativeDLSS build 27 loaded; executed GPU foreground event; DLAA/NR before UI; no UI classification mask");}
+extern "C" __declspec(dllexport) void Init(){
+    if(started.exchange(true))return;
+    panelChannel.Open();
+    Log("DivaNativeDLSS 0.2.10 experimental NR build loaded; native scene data before UI");
+}
 // Optional integration boundary, also exercised by the GPU validation host.
 extern "C" __declspec(dllexport) void DivaNativeDLSSBeginOverlay(){if(!stopped)renderer.BeginOverlay();}
 extern "C" __declspec(dllexport) void DivaNativeDLSSEndOverlay(){if(!stopped)renderer.EndOverlay();}
@@ -153,15 +162,25 @@ extern "C" __declspec(dllexport) void OnFrame(IDXGISwapChain* s){
     if(stopped||replay||s!=gameSwap)return;
     static unsigned int frames=0;
     if(frames++<3||frames%120==0){auto cv=*reinterpret_cast<void***>(gameContext);Log("DML OnFrame=%u context=%p targets=%p,%p,%p,%p changed=%d",frames,gameContext,cv[12],cv[13],cv[20],cv[21],cv[12]!=drawTargets[0]||cv[13]!=drawTargets[1]||cv[20]!=drawTargets[2]||cv[21]!=drawTargets[3]);}
-    replay=true;renderer.Present(s,&ReplayDraw);replay=false;
+    replay=true;
+    panelChannel.Consume(renderer);
+    renderer.Present(s,&ReplayDraw);
+    panelChannel.Publish(renderer.PanelStatus());
+    replay=false;
 }
 extern "C" __declspec(dllexport) void OnResize(IDXGISwapChain* s){if(!stopped&&s==gameSwap){renderer.Resize();UpdateExtent(s);}}
 extern "C" __declspec(dllexport) unsigned long long DivaNativeDLSSSuccessfulFrames(){return stopped?0:renderer.SuccessfulDlssFrames();}
+extern "C" __declspec(dllexport) unsigned long long DivaNativeDLSSSuccessfulNrFrames(){return stopped?0:renderer.SuccessfulNrFrames();}
+extern "C" __declspec(dllexport) unsigned int DivaNativeDLSSNrScaleVersion(){return 1;}
+extern "C" __declspec(dllexport) unsigned int DivaNativeDLSSNrStyleVersion(){return 1;}
+extern "C" __declspec(dllexport) unsigned int DivaNativeDLSSPanelVersion(){return 1;}
+extern "C" __declspec(dllexport) unsigned long long DivaNativeDLSSSuccessfulColorFrames(){return stopped?0:renderer.SuccessfulColorFrames();}
 extern "C" __declspec(dllexport) void DivaNativeDLSSShutdown(){
     if(stopped.exchange(true))return;
     if(gameWindow&&reinterpret_cast<WNDPROC>(GetWindowLongPtrW(gameWindow,GWLP_WNDPROC))==&GameWindowProc)SetWindowLongPtrW(gameWindow,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(originalWindowProc));
     // Only our hooks are disabled; other mods may also use MinHook.
     for(auto t:hookTargets)MH_DisableHook(t);
+    panelChannel.Close();
     renderer.Shutdown();delete &renderer;
     for(auto t:hookTargets)MH_RemoveHook(t);
     gameAnnotation.Reset();

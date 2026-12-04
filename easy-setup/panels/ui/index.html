@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<title>Diva Mod Panels</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="tailwind-f.css">
+<link rel="stylesheet" href="panel.css">
+<script defer src="panel.js"></script>
+</head>
+<body class="font-body-md text-body-md text-on-surface">
+<main id="panel-host">
+  <nav id="panel-switcher" aria-label="切换模组面板" role="tablist" hidden>
+    <button type="button" role="tab" id="switch-neural" data-panel-tab="neural" aria-controls="neural">神经渲染</button>
+    <button type="button" role="tab" id="switch-physics" data-panel-tab="physics" aria-controls="physics">物理设置</button>
+    <button type="button" role="tab" id="switch-color" data-panel-tab="color" aria-controls="color">调色</button>
+  </nav>
+<div class="w-full max-w-[620px] mx-auto xl:mx-0 flex flex-col rounded-lg shadow-2xl relative group" data-f-panel="neural" hidden="" style="background-color: rgba(227, 253, 255, 0.88); clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);">
+<!-- Subtle Arcade Prismatic Top Light bar -->
+<div class="absolute top-0 left-0 right-6 h-1 bg-gradient-to-r from-primary-fixed via-primary-container to-secondary-container"></div>
+<div class="absolute top-0 right-0 w-6 h-6 pointer-events-none">
+<svg class="w-full h-full text-primary-container fill-current opacity-80" viewbox="0 0 24 24">
+<polygon points="0,0 24,24 24,0"></polygon>
+</svg>
+</div>
+<!-- Draggable Title Bar -->
+<div class="w-full px-space-md py-space-sm flex items-center justify-between cursor-move select-none border-b border-outline-variant/15 bg-primary/40">
+<div class="flex items-center gap-space-sm">
+<!-- Slanted Stripes Gripper Icon -->
+<div class="flex items-center space-x-0.5 opacity-80">
+<span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+<span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+<span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-md text-headline-md text-on-primary-fixed font-black tracking-tight">神经渲染设置</span>
+<span class="font-label-badge text-label-badge px-space-xs py-0.5 bg-primary-container text-on-primary-fixed font-bold rounded">NEURAL_RT</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="w-6 h-6 flex items-center justify-center text-on-primary-fixed/70 hover:text-on-primary-fixed hover:bg-on-primary-fixed/10 rounded transition-colors" title="最小化">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<button class="w-6 h-6 flex items-center justify-center text-on-primary-fixed/70 hover:text-error-container hover:bg-error/20 rounded transition-colors" title="关闭">
+<span class="material-symbols-outlined text-[16px] font-bold">close</span>
+</button>
+</div>
+</div>
+<!-- Main Body: High Contrast Arcade Sliders & Controls -->
+<div class="p-space-md flex flex-col gap-space-md text-on-primary-fixed">
+<div class="nr-master">
+<div data-dlaa-toggle hidden class="flex items-center justify-between px-space-md py-space-sm rounded-lg bg-surface-container-lowest/10">
+  <span class="font-title-sm text-title-sm text-on-primary-fixed tracking-wide">DLAA 抗锯齿</span>
+  <label class="relative inline-flex items-center cursor-pointer">
+    <input checked class="sr-only peer" type="checkbox">
+    <div class="w-12 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+    <span class="ml-space-sm font-label-code text-label-code text-on-primary-fixed font-bold">ON</span>
+  </label>
+</div>
+<!-- Global Switch Row -->
+<div class="flex items-center justify-between px-space-md py-space-sm rounded-lg bg-surface-container-lowest/10 backdrop-blur-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px] drop-shadow-[0_0_8px_rgba(0,243,255,0.7)]">neurology</span>
+<span class="font-title-sm text-title-sm text-on-primary-fixed tracking-wide">启用神经渲染</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-12 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-sm font-label-code text-label-code text-on-primary-fixed font-bold">ON</span>
+</label>
+</div>
+</div>
+<div class="nr-runtime-line px-space-xs">
+  <span class="font-body-sm text-body-sm" data-nr-runtime role="status">等待确认游戏状态</span>
+  <button type="button" class="font-title-sm text-title-sm" aria-expanded="false" aria-controls="nr-shortcuts" data-nr-shortcuts hidden>快捷键</button>
+</div>
+<div id="nr-shortcuts" class="nr-shortcut-panel rounded-lg bg-white/60" hidden>
+  <div id="nr-shortcut-mode" class="nr-options" role="group" aria-label="快捷键方式">
+    <button type="button" class="font-title-sm text-title-sm" data-key-mode="0">仅面板</button>
+    <button type="button" class="font-title-sm text-title-sm" data-key-mode="2">Ctrl + 功能键</button>
+    <button type="button" class="font-title-sm text-title-sm" data-key-mode="1">直接用功能键</button>
+  </div>
+  <div class="nr-key-bindings" role="group" aria-label="自定义快捷键"></div>
+  <div class="nr-options nr-key-choices" role="group" aria-label="选择功能键" hidden></div>
+</div>
+<div id="nr-resolution" class="flex items-center justify-between px-space-md py-space-sm rounded-lg bg-white/60" hidden>
+  <span class="font-title-sm text-title-sm font-bold">NR 处理分辨率</span>
+  <div class="nr-options" role="group" aria-label="NR 处理分辨率">
+    <button type="button" class="font-label-code text-label-code font-black" data-nr-scale="100" aria-pressed="true">100%</button>
+    <button type="button" class="font-label-code text-label-code font-black" data-nr-scale="85" aria-pressed="false">85%</button>
+  </div>
+</div>
+<div id="nr-style" class="flex items-center justify-between px-space-md py-space-sm rounded-lg bg-white/60" hidden>
+  <span class="font-title-sm text-title-sm font-bold">画面风格</span>
+  <div class="nr-options" role="group" aria-label="画面风格">
+    <button type="button" class="font-title-sm text-title-sm font-bold" data-nr-style="0" aria-pressed="false">默认</button>
+    <button type="button" class="font-title-sm text-title-sm font-bold" data-nr-style="1" aria-pressed="false">自然</button>
+    <button type="button" class="font-title-sm text-title-sm font-bold" data-nr-style="2" aria-pressed="true">电影</button>
+  </div>
+</div>
+<!-- Section Guide Header -->
+<div class="flex items-center justify-between px-space-xs">
+<span class="font-label-badge text-label-badge text-on-primary-fixed-variant tracking-wider uppercase flex items-center gap-1">
+<span class="text-primary-container font-black">//</span> 参数微调矩阵 (PARAM CALIBRATION)
+            </span>
+</div>
+<!-- Slider 1: 整体强度 (Overall Intensity) -->
+<div class="flex flex-col gap-space-xs p-space-sm rounded-lg bg-white/60 shadow-sm hover:bg-white/80 transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-1.5 h-3.5 bg-primary-container rounded-sm"></span>
+<span class="font-title-sm text-title-sm text-on-primary-fixed">整体强度</span>
+</div>
+<span class="font-label-code text-label-code text-on-primary-fixed font-black bg-primary/90 px-space-sm py-0.5 rounded shadow-sm">65%</span>
+</div>
+<!-- Segmented Arcade Slider Track -->
+<div class="relative w-full h-6 flex items-center">
+<div class="w-full h-2 rounded bg-surface-variant/20 overflow-hidden relative flex">
+<div class="h-full bg-primary-container rounded-l" style="width: 65%;"></div>
+<!-- Slanted tick guides -->
+<div class="absolute inset-0 flex justify-between px-1 pointer-events-none opacity-25">
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+</div>
+</div>
+<!-- Thumb Marker -->
+<div class="absolute left-[65%] -translate-x-1/2 w-4 h-5 bg-on-primary-fixed rounded shadow flex items-center justify-center cursor-pointer hover:scale-110 transition-transform">
+<div class="w-1 h-2.5 bg-primary-container rounded-full"></div>
+</div>
+</div>
+</div>
+<!-- Slider 2: 局部明暗 (Local Shading) -->
+<div class="flex flex-col gap-space-xs p-space-sm rounded-lg bg-white/60 shadow-sm hover:bg-white/80 transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-1.5 h-3.5 bg-primary-container rounded-sm"></span>
+<span class="font-title-sm text-title-sm text-on-primary-fixed">局部明暗</span>
+</div>
+<span class="font-label-code text-label-code text-on-primary-fixed font-black bg-primary/90 px-space-sm py-0.5 rounded shadow-sm">85%</span>
+</div>
+<div class="relative w-full h-6 flex items-center">
+<div class="w-full h-2 rounded bg-surface-variant/20 overflow-hidden relative flex">
+<div class="h-full bg-primary-container rounded-l" style="width: 85%;"></div>
+<div class="absolute inset-0 flex justify-between px-1 pointer-events-none opacity-25">
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+</div>
+</div>
+<div class="absolute left-[85%] -translate-x-1/2 w-4 h-5 bg-on-primary-fixed rounded shadow flex items-center justify-center cursor-pointer hover:scale-110 transition-transform">
+<div class="w-1 h-2.5 bg-primary-container rounded-full"></div>
+</div>
+</div>
+</div>
+<!-- Slider 3: 局部结构 (Local Structure) -->
+<div class="flex flex-col gap-space-xs p-space-sm rounded-lg bg-white/60 shadow-sm hover:bg-white/80 transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-1.5 h-3.5 bg-primary-container rounded-sm"></span>
+<span class="font-title-sm text-title-sm text-on-primary-fixed">局部结构</span>
+</div>
+<span class="font-label-code text-label-code text-on-primary-fixed font-black bg-primary/90 px-space-sm py-0.5 rounded shadow-sm">75%</span>
+</div>
+<div class="relative w-full h-6 flex items-center">
+<div class="w-full h-2 rounded bg-surface-variant/20 overflow-hidden relative flex">
+<div class="h-full bg-primary-container rounded-l" style="width: 75%;"></div>
+<div class="absolute inset-0 flex justify-between px-1 pointer-events-none opacity-25">
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+<span class="w-px h-full bg-on-primary-fixed"></span>
+</div>
+</div>
+<div class="absolute left-[75%] -translate-x-1/2 w-4 h-5 bg-on-primary-fixed rounded shadow flex items-center justify-center cursor-pointer hover:scale-110 transition-transform">
+<div class="w-1 h-2.5 bg-primary-container rounded-full"></div>
+</div>
+</div>
+</div>
+<!-- Slider 4: 皮肤细节 (Skin Detail) - Bipolar Center-Zero Slider with ACTIVE PINK KEYBOARD FOCUS RING -->
+<div class="flex flex-col gap-space-xs p-space-sm rounded-lg bg-white/95 shadow-md relative ring-2 ring-secondary-container/90 ring-offset-2 ring-offset-surface">
+<!-- Keyboard Focus Indicator Pill -->
+<div class="absolute -top-2.5 right-3 bg-secondary-container text-on-secondary px-space-xs py-0.5 rounded font-label-badge text-label-badge font-bold flex items-center gap-1 shadow-sm">
+<span class="material-symbols-outlined text-[11px]">keyboard_double_arrow_right</span>
+<span>FOCUS [TAB]</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-1.5 h-3.5 bg-secondary-container rounded-sm animate-pulse"></span>
+<span class="font-title-sm text-title-sm text-on-primary-fixed font-bold">皮肤细节</span>
+<span class="font-body-sm text-body-sm text-on-primary-fixed-variant">(双向平滑)</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-code text-label-code text-secondary font-black bg-on-secondary px-space-sm py-0.5 rounded shadow-sm">-25%</span>
+</div>
+</div>
+<!-- Bipolar Slider Track with 0% Center Tick -->
+<div class="relative w-full h-8 flex items-center">
+<!-- Full Track Line -->
+<div class="w-full h-2.5 rounded bg-surface-variant/30 overflow-hidden relative">
+<!-- Center zero line -->
+<div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-tertiary-fixed z-10"></div>
+<!-- Active Negative Fill (-25% from 50% center to 25% left position) -->
+<div class="absolute h-full bg-secondary-container rounded-l" style="left: 25%; width: 25%;"></div>
+</div>
+<!-- Center 0 Notch Label -->
+<div class="absolute left-1/2 -top-1 -translate-x-1/2 font-label-code text-[9px] text-on-primary-fixed-variant select-none">
+                0
+              </div>
+<!-- Thumb Marker in Focused Magenta Color -->
+<div class="absolute left-[25%] -translate-x-1/2 w-4 h-6 bg-secondary-container rounded shadow-lg flex items-center justify-center cursor-pointer scale-110">
+<div class="w-1 h-3 bg-white rounded-full"></div>
+</div>
+</div>
+<div class="flex items-center justify-between font-label-code text-[10px] text-on-primary-fixed-variant px-1 select-none">
+<span>-100% 极速柔化</span>
+<span class="text-tertiary-fixed-dim font-bold">CENTER 0.0</span>
+<span>+100% 边缘锐利</span>
+</div>
+</div>
+</div>
+<!-- Slanted Utility Footer -->
+<div class="mt-auto px-space-md py-space-sm border-t border-outline-variant/15 bg-primary/50 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between gap-space-md">
+<!-- Window Opacity Slider Control -->
+<div class="flex items-center gap-space-xs flex-1 max-w-[210px]">
+<span class="material-symbols-outlined text-[16px] text-on-primary-fixed-variant">opacity</span>
+<span class="font-body-sm text-body-sm text-on-primary-fixed whitespace-nowrap">窗口不透明度</span>
+<div class="relative w-16 h-2 bg-surface-variant/30 rounded flex items-center">
+<div class="h-full bg-primary-container rounded" style="width: 85%;"></div>
+<div class="absolute left-[85%] -translate-x-1/2 w-2.5 h-3.5 bg-on-primary-fixed rounded"></div>
+</div>
+<span class="font-label-code text-label-code text-on-primary-fixed font-bold">85%</span>
+</div>
+<!-- Pin To Top Checkbox -->
+<label class="flex items-center gap-space-xs cursor-pointer select-none">
+<input checked="" class="accent-primary-container w-4 h-4 rounded" type="checkbox"/>
+<span class="font-title-sm text-title-sm text-on-primary-fixed">置顶</span>
+</label>
+<!-- Actions Group -->
+<div class="flex items-center gap-space-xs">
+<button class="px-space-sm py-1 rounded bg-white/70 hover:bg-white text-on-primary-fixed font-title-sm text-title-sm transition-all shadow-sm">
+                重新读取
+              </button>
+<button class="relative px-space-md py-1 rounded bg-primary-container hover:bg-primary-fixed text-on-primary-fixed font-title-sm text-title-sm font-black transition-all shadow-md transform -skew-x-[12deg] flex items-center gap-1">
+<span class="transform skew-x-[12deg]">应用并保存</span>
+</button>
+</div>
+</div>
+<!-- Bottom Micro Notification Hint -->
+<div class="flex items-center justify-between font-label-code text-label-code text-on-primary-fixed-variant">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px] text-primary-container">info</span>
+<span>保存后，切回游戏查看效果。</span>
+</span>
+</div>
+</div>
+</div>
+<div class="w-full max-w-[620px] mx-auto xl:mx-0 flex flex-col rounded-lg shadow-2xl relative group" data-f-panel="physics" hidden="" style="background-color: rgba(227, 253, 255, 0.88); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%);">
+<!-- Subtle Arcade Prismatic Top Light bar -->
+<div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary-container via-primary-fixed to-secondary-container"></div>
+<div class="absolute bottom-0 right-0 w-6 h-6 pointer-events-none">
+<svg class="w-full h-full text-primary-container fill-current opacity-80" viewbox="0 0 24 24">
+<polygon points="24,0 24,24 0,24"></polygon>
+</svg>
+</div>
+<!-- Draggable Title Bar -->
+<div class="w-full px-space-md py-space-sm flex items-center justify-between cursor-move select-none border-b border-outline-variant/15 bg-primary/40">
+<div class="flex items-center gap-space-sm">
+<!-- Slanted Stripes Gripper Icon -->
+<div class="flex items-center space-x-0.5 opacity-80">
+<span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+<span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+<span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-md text-headline-md text-on-primary-fixed font-black tracking-tight">物理设置</span>
+<span class="font-label-badge text-label-badge px-space-xs py-0.5 bg-primary-container text-on-primary-fixed font-bold rounded">PHYSICS_SIM</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="w-6 h-6 flex items-center justify-center text-on-primary-fixed/70 hover:text-on-primary-fixed hover:bg-on-primary-fixed/10 rounded transition-colors" title="最小化">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<button class="w-6 h-6 flex items-center justify-center text-on-primary-fixed/70 hover:text-error-container hover:bg-error/20 rounded transition-colors" title="关闭">
+<span class="material-symbols-outlined text-[16px] font-bold">close</span>
+</button>
+</div>
+</div>
+<!-- Main Body: Physics Calibration Groups -->
+<div class="p-space-md flex flex-col gap-space-md text-on-primary-fixed">
+<!-- Global Switch Row -->
+<div class="flex items-center justify-between px-space-md py-space-sm rounded-lg bg-surface-container-lowest/10 backdrop-blur-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px] drop-shadow-[0_0_8px_rgba(0,243,255,0.7)]">motion_photos_on</span>
+<span class="font-title-sm text-title-sm text-on-primary-fixed tracking-wide">启用物理修正</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-12 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-sm font-label-code text-label-code text-on-primary-fixed font-bold">ON</span>
+</label>
+</div>
+<!-- GROUP 1: 头发 (Hair Physics) -->
+<div class="flex flex-col gap-space-xs p-space-sm rounded-lg bg-white/60 shadow-sm">
+<!-- Group Header Bar with Angled Badge -->
+<div class="flex items-center justify-between border-b border-outline-variant/15 pb-1">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-badge text-label-badge bg-primary-container text-on-primary-fixed px-space-sm py-0.5 rounded font-black tracking-wider uppercase">GROUP 01</span>
+<span class="font-headline-md text-headline-md text-on-primary-fixed font-black">头发</span>
+</div>
+</div>
+<!-- Sub Row 1: 物理修正 Toggle -->
+<div class="flex items-center justify-between py-1">
+<span class="font-body-md text-body-md text-on-primary-fixed">物理修正</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-xs font-label-code text-label-code font-bold">ON</span>
+</label>
+</div>
+<!-- Sub Row 2: 物理频率 Slider (20-60 Hz -> 30 Hz) -->
+<div class="flex flex-col gap-0.5 py-1">
+<div class="flex items-center justify-between">
+<span class="font-body-md text-body-md text-on-primary-fixed">物理频率</span>
+<div class="flex items-center gap-1 font-label-code text-label-code">
+<span class="font-black text-on-primary-fixed bg-primary px-space-sm py-0.5 rounded shadow-sm">30 Hz</span>
+<span class="text-on-primary-fixed-variant text-[10px]">(锁定基准)</span>
+</div>
+</div>
+<div class="relative w-full h-5 flex items-center">
+<!-- 20 to 60 is span 40. 30 is 10 units = 25% -->
+<div class="w-full h-2 rounded bg-surface-variant/20 overflow-hidden relative flex">
+<div class="h-full bg-primary-container rounded-l" style="width: 25%;"></div>
+</div>
+<div class="absolute left-[25%] -translate-x-1/2 w-3.5 h-4.5 bg-on-primary-fixed rounded shadow flex items-center justify-center cursor-pointer">
+<div class="w-0.5 h-2 bg-primary-container"></div>
+</div>
+</div>
+<div class="flex items-center justify-between font-label-code text-[10px] text-on-primary-fixed-variant px-1 select-none">
+<span>20 Hz</span>
+<span>40 Hz</span>
+<span>60 Hz</span>
+</div>
+</div>
+<!-- Sub Row 3: 显示插值 Toggle -->
+<div class="flex items-center justify-between py-1 border-t border-outline-variant/10">
+<span class="font-body-md text-body-md text-on-primary-fixed">显示插值</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-xs font-label-code text-label-code font-bold">ON</span>
+</label>
+</div>
+<!-- Sub Row 4: 额外平滑 Toggle (Exclusive to hair) -->
+<div class="flex items-center justify-between py-1">
+<div class="flex items-center gap-space-xs">
+<span class="font-body-md text-body-md text-on-primary-fixed font-bold">额外平滑</span>
+<span class="font-label-badge text-[9px] bg-secondary-container text-on-secondary px-1 py-0.2 rounded font-black tracking-wide">HAIR ONLY</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-xs font-label-code text-label-code font-bold">ON</span>
+</label>
+</div>
+</div>
+<!-- GROUP 2: 裙子／服装 (Skirt / Clothing) -->
+<div class="flex flex-col gap-space-xs p-space-sm rounded-lg bg-white/60 shadow-sm">
+<!-- Group Header Bar with Angled Badge -->
+<div class="flex items-center justify-between border-b border-outline-variant/15 pb-1">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-badge text-label-badge bg-primary-container text-on-primary-fixed px-space-sm py-0.5 rounded font-black tracking-wider uppercase">GROUP 02</span>
+<span class="font-headline-md text-headline-md text-on-primary-fixed font-black">裙子／服装</span>
+</div>
+</div>
+<!-- Sub Row 1: 物理修正 Toggle -->
+<div class="flex items-center justify-between py-1">
+<span class="font-body-md text-body-md text-on-primary-fixed">物理修正</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-xs font-label-code text-label-code font-bold">ON</span>
+</label>
+</div>
+<!-- Sub Row 2: 物理频率 Slider (20-60 Hz -> 30 Hz) -->
+<div class="flex flex-col gap-0.5 py-1">
+<div class="flex items-center justify-between">
+<span class="font-body-md text-body-md text-on-primary-fixed">物理频率</span>
+<div class="flex items-center gap-1 font-label-code text-label-code">
+<span class="font-black text-on-primary-fixed bg-primary px-space-sm py-0.5 rounded shadow-sm">30 Hz</span>
+<span class="text-on-primary-fixed-variant text-[10px]">(锁定基准)</span>
+</div>
+</div>
+<div class="relative w-full h-5 flex items-center">
+<div class="w-full h-2 rounded bg-surface-variant/20 overflow-hidden relative flex">
+<div class="h-full bg-primary-container rounded-l" style="width: 25%;"></div>
+</div>
+<div class="absolute left-[25%] -translate-x-1/2 w-3.5 h-4.5 bg-on-primary-fixed rounded shadow flex items-center justify-center cursor-pointer">
+<div class="w-0.5 h-2 bg-primary-container"></div>
+</div>
+</div>
+<div class="flex items-center justify-between font-label-code text-[10px] text-on-primary-fixed-variant px-1 select-none">
+<span>20 Hz</span>
+<span>40 Hz</span>
+<span>60 Hz</span>
+</div>
+</div>
+<!-- Sub Row 3: 显示插值 Toggle -->
+<div class="flex items-center justify-between py-1 border-t border-outline-variant/10">
+<span class="font-body-md text-body-md text-on-primary-fixed">显示插值</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+<span class="ml-space-xs font-label-code text-label-code font-bold">ON</span>
+</label>
+</div>
+</div>
+</div>
+<!-- Slanted Utility Footer -->
+<div class="mt-auto px-space-md py-space-sm border-t border-outline-variant/15 bg-primary/50 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between gap-space-md">
+<!-- Window Opacity Slider Control -->
+<div class="flex items-center gap-space-xs flex-1 max-w-[210px]">
+<span class="material-symbols-outlined text-[16px] text-on-primary-fixed-variant">opacity</span>
+<span class="font-body-sm text-body-sm text-on-primary-fixed whitespace-nowrap">窗口不透明度</span>
+<div class="relative w-16 h-2 bg-surface-variant/30 rounded flex items-center">
+<div class="h-full bg-primary-container rounded" style="width: 85%;"></div>
+<div class="absolute left-[85%] -translate-x-1/2 w-2.5 h-3.5 bg-on-primary-fixed rounded"></div>
+</div>
+<span class="font-label-code text-label-code text-on-primary-fixed font-bold">85%</span>
+</div>
+<!-- Pin To Top Checkbox -->
+<label class="flex items-center gap-space-xs cursor-pointer select-none">
+<input checked="" class="accent-primary-container w-4 h-4 rounded" type="checkbox"/>
+<span class="font-title-sm text-title-sm text-on-primary-fixed">置顶</span>
+</label>
+<!-- Actions Group -->
+<div class="flex items-center gap-space-xs">
+<button class="px-space-sm py-1 rounded bg-white/70 hover:bg-white text-on-primary-fixed font-title-sm text-title-sm transition-all shadow-sm">
+                重新读取
+              </button>
+<button class="relative px-space-md py-1 rounded bg-primary-container hover:bg-primary-fixed text-on-primary-fixed font-title-sm text-title-sm font-black transition-all shadow-md transform -skew-x-[12deg] flex items-center gap-1">
+<span class="transform skew-x-[12deg]">应用并保存</span>
+</button>
+</div>
+</div>
+<!-- Bottom Micro Notification Hint -->
+<div class="flex items-center justify-between font-label-code text-label-code text-on-primary-fixed-variant">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px] text-primary-container">info</span>
+<span>保存后，切回游戏查看效果。</span>
+</span>
+</div>
+</div>
+</div>
+<section class="color-panel w-full max-w-[620px] rounded-lg relative text-on-primary-fixed" data-f-panel="color" hidden
+         style="background-color: rgba(227, 253, 255, 0.88); clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);">
+  <div class="absolute top-0 left-0 right-6 h-1 bg-gradient-to-r from-primary-fixed via-primary-container to-secondary-container"></div>
+  <div class="w-full px-space-md py-space-sm flex items-center justify-between cursor-move select-none border-b border-outline-variant/15 bg-primary/40">
+    <div class="flex items-center gap-space-sm">
+      <div class="flex items-center space-x-0.5 opacity-80" aria-hidden="true">
+        <span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+        <span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+        <span class="block w-1 h-3.5 bg-on-primary-fixed transform -skew-x-[20deg]"></span>
+      </div>
+      <h1 class="font-headline-md text-headline-md text-on-primary-fixed font-black tracking-tight">调色</h1>
+    </div>
+    <button type="button" class="w-6 h-6 flex items-center justify-center text-on-primary-fixed/70 hover:text-error-container hover:bg-error/20 rounded transition-colors" title="关闭">
+      <span class="material-symbols-outlined text-[16px] font-bold">close</span>
+    </button>
+  </div>
+  <div class="color-body">
+    <div class="flex items-center justify-between px-space-md py-space-sm rounded-lg bg-surface-container-lowest/10">
+      <span class="font-title-sm text-title-sm tracking-wide">启用调色</span>
+      <label class="relative inline-flex items-center cursor-pointer">
+        <input class="sr-only peer" type="checkbox">
+        <div class="w-12 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container shadow-inner"></div>
+        <span class="ml-space-sm font-label-code text-label-code font-bold">ON</span>
+      </label>
+    </div>
+    <div class="color-toolbar">
+      <div class="nr-options" role="group" aria-label="调色设置分组">
+        <button type="button" class="font-title-sm text-title-sm font-bold" data-color-tab="basic" aria-pressed="true">基础调色</button>
+        <button type="button" class="font-title-sm text-title-sm font-bold" data-color-tab="rgb" aria-pressed="false">RGB 三路</button>
+      </div>
+      <div class="color-tools">
+        <button type="button" class="font-title-sm text-title-sm font-bold" data-color-compare aria-pressed="false" hidden>按住看调色前</button>
+        <button type="button" class="font-title-sm text-title-sm" data-color-reset>恢复默认值</button>
+      </div>
+    </div>
+    <div class="color-grid" data-color-page="basic"></div>
+    <div class="color-grid color-channels" data-color-page="rgb" hidden></div>
+  </div>
+  <div class="color-footer border-t border-outline-variant/15 bg-primary/50">
+    <div class="flex items-center justify-between gap-space-md">
+      <div class="flex items-center gap-space-xs flex-1 max-w-[210px]">
+        <span class="font-body-sm text-body-sm whitespace-nowrap">窗口不透明度</span>
+        <div class="relative w-16 h-2 bg-surface-variant/30 rounded flex items-center">
+          <div class="h-full bg-primary-container rounded" style="width: 85%;"></div>
+          <div class="absolute left-[85%] -translate-x-1/2 w-2.5 h-3.5 bg-on-primary-fixed rounded"></div>
+        </div>
+        <span class="font-label-code text-label-code font-bold">85%</span>
+      </div>
+      <label class="flex items-center gap-space-xs cursor-pointer select-none">
+        <input checked class="accent-primary-container w-4 h-4 rounded" type="checkbox">
+        <span class="font-title-sm text-title-sm">置顶</span>
+      </label>
+      <div class="flex items-center gap-space-xs">
+        <button type="button" class="px-space-sm py-1 rounded bg-white/70 hover:bg-white font-title-sm text-title-sm shadow-sm">重新读取</button>
+        <button type="button" class="relative px-space-md py-1 rounded bg-primary-container hover:bg-primary-fixed font-title-sm text-title-sm font-black shadow-md transform -skew-x-[12deg]">
+          <span class="transform skew-x-[12deg]">应用并保存</span>
+        </button>
+      </div>
+    </div>
+    <span class="font-body-sm text-body-sm">保存后，切回游戏查看效果。</span>
+  </div>
+</section>
+</main>
+</body>
+</html>

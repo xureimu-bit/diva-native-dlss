@@ -23,12 +23,14 @@ $references = @(
 )
 $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/warnaserror+',
     ('/out:' + $OutputPath),
-    ('/resource:' + (Join-Path $PSScriptRoot 'Installer.xaml') + ',Installer.xaml'))
+    ('/resource:' + (Join-Path $PSScriptRoot 'Installer.xaml') + ',Installer.xaml'),
+    ('/resource:' + (Join-Path $PSScriptRoot 'ModSettingsTheme.xaml') + ',ModSettingsTheme.xaml'))
 $arguments += $references | ForEach-Object { '/reference:' + $_ }
 foreach ($name in @('stage.png', 'dlaa-card.png', 'physics-card.png')) {
     $artwork = Join-Path $PSScriptRoot ('art\' + $name)
     $arguments += '/resource:' + $artwork + ',' + $name
 }
 $arguments += Join-Path $PSScriptRoot 'Installer.cs'
+$arguments += Join-Path $PSScriptRoot 'RenderingStatusDialog.cs'
 & $compiler @arguments
 if ($LASTEXITCODE -ne 0) { throw "GUI build failed (csc $LASTEXITCODE)." }
