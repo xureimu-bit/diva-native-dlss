@@ -49,6 +49,21 @@ function Get-CurrentLog([string] $Path, [datetime] $Start, [string] $Marker) {
     return @{ Session = 'current'; Text = $log }
 }
 
+function Get-NativeVersion([string] $Directory, [string] $Config) {
+    # Upgrades keep an edited config.toml, so its version field can predate the DLL.
+    # The DLL embeds its startup log line; read that first.
+    $dll = Join-Path $Directory 'DivaNativeDLSS.dll'
+    try {
+        if ([IO.File]::Exists($dll)) {
+            $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($dll))
+            $embedded = [regex]::Match($text, 'DivaNativeDLSS (\d+\.\d+\.\d+) [ -~]*?loaded;')
+            if ($embedded.Success) { return [version]$embedded.Groups[1].Value }
+        }
+    } catch [IO.IOException] { } catch [UnauthorizedAccessException] { }
+    if ($Config -match '(?m)^\s*version\s*=\s*["''](\d+\.\d+\.\d+)["'']') { return [version]$Matches[1] }
+    return [version]'0.0'
+}
+
 function Get-PhysicsResult([string] $Log, [string] $Initial) {
     $status = $Initial
     switch -Regex ($Log -split '\r?\n') {
@@ -70,10 +85,7 @@ function Get-RenderingStatus([string] $Game) {
     $config = Read-StatusText (Join-Path $native 'config.toml')
     $physicsConfig = Read-StatusText (Join-Path $physics 'config.toml')
     $loaderConfig = Read-StatusText (Join-Path $Game 'config.toml')
-    $version = [version]'0.0'
-    if ($config -match '(?m)^\s*version\s*=\s*["''](\d+\.\d+\.\d+)["'']') {
-        $version = [version]$Matches[1]
-    }
+    $version = Get-NativeVersion $native $config
     $supportsNeural = [IO.File]::Exists((Join-Path $native 'nr-shim\nvngx.dll')) -or $version -ge [version]'0.2.5'
     $supportsColor = $version -ge [version]'0.2.8'
     $colorIni = Read-StatusText (Join-Path $native 'color.ini')
@@ -127,6 +139,11 @@ function Get-RenderingStatus([string] $Game) {
     $renderLog = Get-CurrentLog (Join-Path $native 'DivaNativeDLSS.log') $gameStart '^DivaNativeDLSS [^\r\n]*\bloaded;'
     $report.Session = $renderLog.Session
     if ($renderLog.Session -ne 'current') { return $report }
+    $loaded = [regex]::Match($renderLog.Text, '^DivaNativeDLSS (\d+\.\d+\.\d+) ')
+    if ($loaded.Success -and ([version]$loaded.Groups[1].Value -ge [version]'0.2.8') -ne $supportsColor) {
+        $supportsColor = !$supportsColor
+        $report.Color = if (!$supportsColor) { 'unsupported' } elseif ($colorRequested) { 'pending' } else { 'off' }
+    }
 
     $ini = Read-StatusText (Join-Path $native 'settings.ini')
     $dlssSection = [regex]::Match($ini, '(?im)^\s*\[DLSS\]\s*\r?\n([^\[]*)').Groups[1].Value
@@ -137,8 +154,21 @@ function Get-RenderingStatus([string] $Game) {
     $nrFrames = 0L
     $nrFailure = ''
     $nrActive = $false
+    $screen = $null
+    $scene = ''
+    $geometry = $false
 
     switch -Regex ($renderLog.Text -split '\r?\n') {
+        # A resize logs a new extent; earlier viewports describe the old swap chain.
+        '^game backbuffer extent=' { $screen = $null; $scene = ''; $geometry = $false }
+        '^draw viewport=(\d+)x(\d+) origin=\S+ screen=(\d+)x(\d+) ' {
+            # DLAA only takes a single-sample scene drawn at the backbuffer size. A near-full-size
+            # 16:9 or screen-shaped scene of another size (supersampling, 16:9 on 16:10) is skipped silently.
+            $w = [long]$Matches[1]; $h = [long]$Matches[2]; $sw = [long]$Matches[3]; $sh = [long]$Matches[4]
+            if (($w -ne $sw -or $h -ne $sh) -and $w * 4 -ge $sw * 3 -and $h * 4 -ge $sh * 3 -and
+                ($w * 9 -eq $h * 16 -or $w * $sh -eq $h * $sw)) { $scene = "${w}x$h"; $screen = "${sw}x$sh" }
+        }
+        '^frame=\d+ .*\bgeometry=([1-9]\d*) ' { $geometry = $true }
         '^settings enable=([01]) debug=([01]) trace=([01]) capture=([01])' {
             $dlaa = if ($Matches[1] -eq '1') { 'pending' } else { 'off' }
             $debug = $Matches[2] -eq '1'
@@ -176,13 +206,18 @@ function Get-RenderingStatus([string] $Game) {
         }
     }
 
+    if ($dlaa -eq 'pending' -and $scene -and !$geometry) {
+        $dlaa = 'extent_mismatch'
+        $report.SceneExtent = $scene
+        $report.ScreenExtent = $screen
+    }
     $report.Dlaa = if ($debug) { 'motion_debug' } elseif ($diagnostic) { 'diagnostic' } else { $dlaa }
     $report.NrFrames = $nrFrames
     $report.Failure = $nrFailure
     if ($nrFailure -and $report.NeuralFile -eq 'verified') {
         $report.Neural = if ($neuralOff) { 'off' } elseif ($nrFailure.StartsWith('external neural add-on')) { 'external' } else { 'failed' }
     } elseif ($report.NeuralFile -eq 'verified') {
-        $report.Neural = if ($neuralOff) { 'off' } elseif ($report.Dlaa -in @('off', 'motion_debug', 'diagnostic', 'failed')) { 'needs_dlaa' }
+        $report.Neural = if ($neuralOff) { 'off' } elseif ($report.Dlaa -in @('off', 'motion_debug', 'diagnostic', 'failed', 'extent_mismatch')) { 'needs_dlaa' }
                          elseif ($nrActive -and $dlaa -eq 'active') { 'active' } else { 'pending' }
     }
     return $report
