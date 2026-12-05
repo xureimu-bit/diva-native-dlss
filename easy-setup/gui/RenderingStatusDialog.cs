@@ -135,6 +135,9 @@ internal sealed class RenderingStatusDialog : Window
             case "not_running": return "用 DMM 启动游戏，播放一段 3D PV 约 10 秒，保持游戏运行，再回来点「重新检查」。";
         }
 
+        if (status.Text("Dlaa") == "extent_mismatch")
+            return "游戏 3D 画面为 " + status.Text("SceneExtent") + "，窗口为 " + status.Text("ScreenExtent") +
+                   "。DLAA 需要两者相同：请把游戏分辨率设为与窗口一致，关闭超采样或其他修改渲染分辨率的模组，再重启游戏。";
         if (status.Text("Dlaa") == "failed") return "本次 DLAA 未能输出画面。可把模组目录中的 DivaNativeDLSS.log 发给作者排查。";
         if (status.Text("Neural") == "failed") return "神经渲染失败后会回退到 DLAA。日志记录 " + status.Text("Failure");
         if (status.Text("Dlaa") == "motion_debug") return "在游戏中按 F5 退出运动矢量预览，再播放 3D PV 后重新检查。";
@@ -160,6 +163,7 @@ internal sealed class RenderingStatusDialog : Window
             case "motion_debug": return "正在显示运动矢量";
             case "diagnostic": return "当前为诊断模式";
             case "failed": return "本次运行失败";
+            case "extent_mismatch": return "游戏画面尺寸与窗口不一致";
             case "pending": return "尚未读到成功画面";
             case "unsupported": return key == "Color" ? "此版本暂未支持调色" : "该版本未内置神经渲染";
             case "missing_runtime": return "尚未导入运行库";
