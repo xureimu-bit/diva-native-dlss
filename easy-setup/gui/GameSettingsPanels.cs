@@ -14,7 +14,7 @@ using Forms = System.Windows.Forms;
 internal sealed class GameSettingsPanels : Forms.Form
 {
     private const string Page = "https://diva-panel.local/index.html";
-    private const int PanelWidth = 620;
+    private const int PanelWidth = 540;
     private static readonly string ApplicationFolder = Path.GetDirectoryName(typeof(GameSettingsPanels).Assembly.Location);
     private readonly GamePanelConfig[] panels;
     private readonly Process game;
@@ -25,6 +25,7 @@ internal sealed class GameSettingsPanels : Forms.Form
     private CoreWebView2CompositionController browser;
     private PanelComposition composition;
     private bool requestedPin = true;
+    private bool viewStarted;
     private bool ready;
     private bool closing;
     private bool dragging;
@@ -37,8 +38,18 @@ internal sealed class GameSettingsPanels : Forms.Form
         "等待 3D PV 画面", "神经渲染已生效", "调试预览中", "DLAA 处理失败，请检查渲染状态"
     };
     private Point dragOffset;
-    private int pageHeight = 240;
+    private int pageHeight = 680;
+    private bool initialPlaced;
+    private bool userMoved;
+    private bool prevBracketLeft;
+    private bool prevBracketRight;
     private CoreWebView2MouseEventVirtualKeys pressed;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MouseTracking
@@ -64,6 +75,8 @@ internal sealed class GameSettingsPanels : Forms.Form
     private static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll")]
     private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
 
     private static readonly uint CurrentProcess;
     static GameSettingsPanels()
@@ -82,15 +95,16 @@ internal sealed class GameSettingsPanels : Forms.Form
         Text = "DIVA 模组面板";
         var area = game != null && game.MainWindowHandle != IntPtr.Zero
             ? Forms.Screen.FromHandle(game.MainWindowHandle).WorkingArea : Forms.Screen.PrimaryScreen.WorkingArea;
+        var anchor = GetAnchorArea(area);
         FormBorderStyle = Forms.FormBorderStyle.None;
         StartPosition = Forms.FormStartPosition.Manual;
-        Bounds = new Rectangle(area.Left + (area.Width - PanelWidth) / 2, area.Top + 18, PanelWidth, pageHeight);
+        Bounds = ComputeLeftDockedBounds(area, anchor, PanelWidth, pageHeight, 1.0);
         ShowInTaskbar = false;
         UpdateTopmost();
         Shown += InitializeView;
         if (game != null)
         {
-            timer = new Forms.Timer { Interval = 100 };
+            timer = new Forms.Timer { Interval = 35 };
             timer.Tick += Poll;
             timer.Start();
         }
@@ -131,7 +145,10 @@ internal sealed class GameSettingsPanels : Forms.Form
         if (!Visible && Capture) Capture = false;
         if (!Visible) {
             StopPreview();
-            if (ready && browser != null && !closing) Post(new { action = "suspended" });
+            if (ready && browser != null && !closing) {
+                Post(new { action = "hidden" });
+                Post(new { action = "suspended" });
+            }
         }
     }
 
@@ -147,16 +164,79 @@ internal sealed class GameSettingsPanels : Forms.Form
         if (browser != null) browser.NotifyParentWindowPositionChanged();
     }
 
-    private void ResizePanel(bool center = false)
+    private sealed class HiddenPanelContext : Forms.ApplicationContext
+    {
+        public HiddenPanelContext(GameSettingsPanels form)
+        {
+            form.FormClosed += (s, e) => ExitThread();
+            form.StartHiddenWarmup();
+        }
+    }
+
+    private void StartHiddenWarmup()
+    {
+        CreateHandle();
+        BeginInvoke(new Action(() => InitializeView(this, EventArgs.Empty)));
+    }
+
+    private Rectangle GetAnchorArea(Rectangle fallback)
+    {
+        if (game != null)
+        {
+            try
+            {
+                if (game.MainWindowHandle == IntPtr.Zero) game.Refresh();
+                if (game.MainWindowHandle != IntPtr.Zero)
+                {
+                    NativeRect rect;
+                    if (GetWindowRect(game.MainWindowHandle, out rect))
+                    {
+                        int w = rect.Right - rect.Left;
+                        int h = rect.Bottom - rect.Top;
+                        if (w >= PanelWidth && h >= 240)
+                        {
+                            var gameRect = new Rectangle(rect.Left, rect.Top, w, h);
+                            gameRect.Intersect(fallback);
+                            if (gameRect.Width >= PanelWidth && gameRect.Height >= 240)
+                                return gameRect;
+                        }
+                    }
+                }
+            }
+            catch (InvalidOperationException) { }
+        }
+        return fallback;
+    }
+
+    private static Rectangle ComputeLeftDockedBounds(Rectangle screenArea, Rectangle anchor, int width, int height, double scale)
+    {
+        int marginX = (int)Math.Round(36 * scale);
+        int marginY = (int)Math.Round(24 * scale);
+        int x = Math.Max(screenArea.Left + (int)Math.Round(12 * scale),
+            Math.Min(anchor.Left + marginX, screenArea.Right - width));
+        int y = anchor.Top + Math.Max(marginY, (anchor.Height - height) / 2);
+        y = Math.Max(screenArea.Top + (int)Math.Round(12 * scale),
+            Math.Min(y, screenArea.Bottom - height));
+        return new Rectangle(x, y, width, height);
+    }
+
+    private void ResizePanel(bool placeDefault = false)
     {
         var area = Forms.Screen.FromHandle(Handle).WorkingArea;
         double scale = GetDpiForWindow(Handle) / 96.0;
         int width = Math.Min(area.Width, (int)Math.Round(PanelWidth * scale));
         int height = Math.Min(area.Height, (int)Math.Ceiling(pageHeight * scale));
-        if (center)
-            Bounds = new Rectangle(area.Left + (area.Width - width) / 2, area.Top + (int)Math.Round(18 * scale), width, height);
+        if (placeDefault)
+        {
+            var anchor = GetAnchorArea(area);
+            Bounds = ComputeLeftDockedBounds(area, anchor, width, height, scale);
+        }
         else
+        {
             ClientSize = new Size(width, height);
+            if (Bottom > area.Bottom)
+                Top = Math.Max(area.Top, area.Bottom - height);
+        }
     }
 
     protected override void WndProc(ref Forms.Message message)
@@ -244,6 +324,7 @@ internal sealed class GameSettingsPanels : Forms.Form
         int x = cursor.X - dragOffset.X;
         int y = cursor.Y - dragOffset.Y;
         if (x == Left && y == Top) return;
+        userMoved = true;
         const uint NoResize = 0x0001, NoZOrder = 0x0004, NoActivate = 0x0010;
         SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, NoResize | NoZOrder | NoActivate);
     }
@@ -251,7 +332,8 @@ internal sealed class GameSettingsPanels : Forms.Form
     [STAThread]
     public static int Main(string[] args)
     {
-        bool launchedByGame = args.Length == 2 && args[0] == "--game-pid";
+        bool startHidden = args.Length == 3 && args[0] == "--game-pid" && args[2] == "--hidden";
+        bool launchedByGame = (args.Length == 2 || startHidden) && args[0] == "--game-pid";
         try
         {
             SetProcessDpiAwarenessContext(new IntPtr(-4)); // Per-monitor DPI aware v2.
@@ -265,7 +347,7 @@ internal sealed class GameSettingsPanels : Forms.Form
                 {
                     string executable = game.MainModule.FileName;
                     if (!Path.GetFileName(executable).Equals("DivaMegaMix.exe", StringComparison.OrdinalIgnoreCase)) return 2;
-                    return Run(Path.GetDirectoryName(executable), game, toggle);
+                    return Run(Path.GetDirectoryName(executable), game, toggle, startHidden);
                 }
             }
 
@@ -274,27 +356,34 @@ internal sealed class GameSettingsPanels : Forms.Form
                 Path.GetFullPath(Path.Combine(ApplicationFolder, @"..\.."));
             if (!File.Exists(Path.Combine(path, "DivaMegaMix.exe")))
                 throw new DirectoryNotFoundException("请将面板放入游戏的 mods 目录。");
-            return Run(path, null, null);
+            return Run(path, null, null, false);
         }
         catch (Exception failure)
         {
             Trace.WriteLine(failure);
-            Forms.MessageBox.Show(failure.GetBaseException().Message, "DIVA 模组面板", Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
+            if (!startHidden)
+                Forms.MessageBox.Show(failure.GetBaseException().Message, "DIVA 模组面板", Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
             return 1;
         }
     }
 
-    private static int Run(string folder, Process game, EventWaitHandle toggle)
+    private static int Run(string folder, Process game, EventWaitHandle toggle, bool startHidden)
     {
-        Forms.Application.Run(new GameSettingsPanels(folder, game, toggle));
+        var form = new GameSettingsPanels(folder, game, toggle);
+        if (startHidden)
+            Forms.Application.Run(new HiddenPanelContext(form));
+        else
+            Forms.Application.Run(form);
         return 0;
     }
 
     private async void InitializeView(object sender, EventArgs args)
     {
+        if (viewStarted) return;
+        viewStarted = true;
         try
         {
-            ResizePanel(center: true);
+            ResizePanel(placeDefault: true);
             string profile = Path.Combine(Path.GetTempPath(), "Diva.ModPanels.WebView2");
             var environment = await CoreWebView2Environment.CreateAsync(null, profile);
             if (closing) return;
@@ -351,7 +440,7 @@ internal sealed class GameSettingsPanels : Forms.Form
                 ready = true;
                 var states = panels.Select(panel => panel.Load()).ToArray();
                 var active = panels[0].IsInstalled && ((bool)states[0]["editable"] || !panels[1].IsInstalled) ? "neural" : "physics";
-                Post(new { action = "start", panels = states, active = active });
+                Post(new { action = "start", panels = states, active = active, hidden = !Visible });
                 ReportRuntime();
                 break;
             case "load":
@@ -388,7 +477,15 @@ internal sealed class GameSettingsPanels : Forms.Form
                 object proposed;
                 if (!message.TryGetValue("height", out proposed) || !(proposed is int)) return;
                 pageHeight = Math.Max(120, (int)proposed + 7);
-                ResizePanel();
+                if (!initialPlaced && !userMoved)
+                {
+                    initialPlaced = true;
+                    ResizePanel(placeDefault: true);
+                }
+                else
+                {
+                    ResizePanel();
+                }
                 break;
             case "pin":
                 object pin;
@@ -464,9 +561,12 @@ internal sealed class GameSettingsPanels : Forms.Form
             if (Visible) Hide();
             else
             {
+                var states = ready ? panels.Select(panel => panel.Load()).ToArray() : null;
+                if (!userMoved) ResizePanel(placeDefault: true);
+                UpdateTopmost();
+                wasForeground = ForegroundAllowed();
                 Show();
                 if (ready) {
-                    var states = panels.Select(panel => panel.Load()).ToArray();
                     lastRuntime = null;
                     ReportRuntime();
                     Post(new { action = "shown", panels = states });
@@ -484,7 +584,32 @@ internal sealed class GameSettingsPanels : Forms.Form
                     wasForeground = foreground;
                 }
                 if (foreground && previewing) runtime.Pulse();
+                PollTabShortcuts(foreground);
             }
         }
+        else
+        {
+            prevBracketLeft = false;
+            prevBracketRight = false;
+        }
+    }
+
+    private void PollTabShortcuts(bool foreground)
+    {
+        if (!foreground)
+        {
+            prevBracketLeft = false;
+            prevBracketRight = false;
+            return;
+        }
+        const int VkControl = 0x11, VkAlt = 0x12, VkOem4 = 0xDB, VkOem6 = 0xDD;
+        bool ctrl = (GetAsyncKeyState(VkControl) & 0x8000) != 0;
+        bool alt = (GetAsyncKeyState(VkAlt) & 0x8000) != 0;
+        bool left = ctrl && !alt && (GetAsyncKeyState(VkOem4) & 0x8000) != 0;
+        bool right = ctrl && !alt && (GetAsyncKeyState(VkOem6) & 0x8000) != 0;
+        if (left && !prevBracketLeft) Post(new { action = "cycleTab", delta = -1 });
+        else if (right && !prevBracketRight) Post(new { action = "cycleTab", delta = 1 });
+        prevBracketLeft = left;
+        prevBracketRight = right;
     }
 }

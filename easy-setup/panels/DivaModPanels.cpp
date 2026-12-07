@@ -36,12 +36,13 @@ std::wstring SettingsExecutable()
     return file;
 }
 
-HANDLE StartSettings(const std::wstring& executable, DWORD gameId, DWORD& settingsId)
+HANDLE StartSettings(const std::wstring& executable, DWORD gameId, DWORD& settingsId, bool startHidden)
 {
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
     std::wstring command = L"\"" + executable + L"\" --game-pid " + std::to_wstring(gameId);
+    if (startHidden) command += L" --hidden";
     const auto folder = executable.substr(0, executable.find_last_of(L"\\/"));
     if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0,
                         nullptr, folder.c_str(), &startup, &process)) {
@@ -74,7 +75,15 @@ DWORD WINAPI Listen(void*)
         HANDLE settings = nullptr;
         DWORD settingsId = 0;
         bool wasDown = false;
+        bool prewarmed = false;
+        const ULONGLONG prewarmAt = GetTickCount64() + 2500;
         for (;;) {
+            if (!prewarmed && !settings && GetTickCount64() >= prewarmAt) {
+                prewarmed = true;
+                settings = StartSettings(executable, gameId, settingsId, true);
+                if (settings) Log(folder, "settings prewarmed", settingsId);
+                else Log(folder, "settings prewarm failed");
+            }
             const bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_F8) & 0x8000);
             if (settings && WaitForSingleObject(settings, 0) == WAIT_OBJECT_0) {
                 CloseHandle(settings);
@@ -88,7 +97,8 @@ DWORD WINAPI Listen(void*)
                 if (foreground == gameId || (settingsId && foreground == settingsId)) {
                     if (settings) SetEvent(toggle);
                     else {
-                        settings = StartSettings(executable, gameId, settingsId);
+                        prewarmed = true;
+                        settings = StartSettings(executable, gameId, settingsId, false);
                         if (settings) Log(folder, "settings process started", settingsId);
                         else Log(folder, "settings process failed to start");
                     }
