@@ -559,7 +559,7 @@ try {
     $panelPayload = Join-Path $PSScriptRoot (Join-Path 'payload' $panelsRelative)
     foreach ($required in @('config.toml', 'DivaModPanels.dll', 'Diva Mod Settings.exe', 'WebView2Loader.dll',
                             'Microsoft.Web.WebView2.Core.dll', 'ui\index.html',
-                            'ui\panel.css', 'ui\panel.js', 'ui\tailwind-f.css')) {
+                            'ui\panel.css', 'ui\panel.js', 'ui\fonts.css')) {
         if (!(Test-Path -LiteralPath (Join-Path $panelPayload $required) -PathType Leaf)) {
             Stop-Setup 'missing_payload' "Missing panel file: $required. Extract the entire ZIP first." $panelsRelative
         }

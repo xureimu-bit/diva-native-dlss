@@ -9,6 +9,12 @@
     <SolidColorBrush x:Key="Navy" Color="#0B2448"/>
     <SolidColorBrush x:Key="Pink" Color="#F40A75"/>
     <SolidColorBrush x:Key="StatusInk" Color="#D7F8FF"/>
+    <LinearGradientBrush x:Key="PrismAccent" StartPoint="0,0" EndPoint="1,0">
+      <GradientStop Color="#00D8DE" Offset="0"/>
+      <GradientStop Color="#6CF4F8" Offset="0.48"/>
+      <GradientStop Color="#EE2E85" Offset="0.86"/>
+      <GradientStop Color="#F5C400" Offset="1"/>
+    </LinearGradientBrush>
     <Style TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -16,9 +22,91 @@
     <Style x:Key="AngleButton" TargetType="Button">
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="{StaticResource Pink}"/>
+      <Setter Property="BorderBrush" Value="White"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="FontSize" Value="31"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Path x:Name="Face" Data="{TemplateBinding Tag}" Stretch="Fill"
+                    Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2.8"/>
+              <Path x:Name="HoverTint" Data="{TemplateBinding Tag}" Stretch="Fill"
+                    Fill="#1A00D8DE" Opacity="0" IsHitTestVisible="False"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="HoverTint" Property="Opacity" Value="1"/>
+                <Setter TargetName="Face" Property="Stroke" Value="#00C4D4"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Face" Property="Opacity" Value=".78"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Face" Property="Stroke" Value="#FFD731"/>
+                <Setter TargetName="Face" Property="StrokeThickness" Value="3.5"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Face" Property="Fill" Value="#DCE9F0"/>
+                <Setter TargetName="Face" Property="Stroke" Value="#8EA6B5"/>
+                <Setter Property="Foreground" Value="#6F8A9C"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="Tag">
+        <Setter.Value><PathGeometry Figures="M12,0 H100 V38 L88,50 H0 V12 Z"/></Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="WideAngleButton" TargetType="Button" BasedOn="{StaticResource AngleButton}">
+      <Setter Property="Tag">
+        <Setter.Value><PathGeometry Figures="M4.5,0 H100 V74 L95.5,100 H0 V26 Z"/></Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="DangerAngleButton" TargetType="Button" BasedOn="{StaticResource WideAngleButton}">
+      <Setter Property="Foreground" Value="#A81054"/>
+      <Setter Property="Background" Value="#FFF4F9"/>
+      <Setter Property="BorderBrush" Value="#E86FA4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Path x:Name="Face" Data="{TemplateBinding Tag}" Stretch="Fill"
+                    Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2.5"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Face" Property="Fill" Value="#FFE3F0"/>
+                <Setter TargetName="Face" Property="Stroke" Value="#EE2E85"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Face" Property="Fill" Value="#F40A75"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Face" Property="Stroke" Value="#FFD731"/>
+                <Setter TargetName="Face" Property="StrokeThickness" Value="3.5"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Face" Property="Fill" Value="#EEF3F6"/>
+                <Setter TargetName="Face" Property="Stroke" Value="#B4C6D1"/>
+                <Setter Property="Foreground" Value="#8BA0AE"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource AngleButton}">
+      <Setter Property="Tag">
+        <Setter.Value><PathGeometry Figures="M11,0 H100 V65 L90,100 H0 Z"/></Setter.Value>
+      </Setter>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -29,31 +117,76 @@
                                 TextElement.Foreground="{TemplateBinding Foreground}"/>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".86"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".70"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Fill" Value="#FF2488"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".78"/></Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="Stroke" Value="#FFD731"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Fill" Value="#557087"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-      <Setter Property="Tag">
-        <Setter.Value><PathGeometry Figures="M10,0 H100 V40 L90,50 H0 V10 Z"/></Setter.Value>
+    </Style>
+    <Style x:Key="GhostLinkButton" TargetType="Button">
+      <Setter Property="Foreground" Value="#3D647A"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontSize" Value="19"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                    BorderThickness="1.5" Padding="12,4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Pill" Property="Background" Value="#FFE8F2"/>
+                <Setter TargetName="Pill" Property="BorderBrush" Value="#F07DB0"/>
+                <Setter Property="Foreground" Value="#C41463"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Pill" Property="Opacity" Value=".75"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value=".45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource AngleButton}">
-      <Setter Property="Tag">
-        <Setter.Value><PathGeometry Figures="M11,0 H100 V65 L90,100 H0 Z"/></Setter.Value>
+    <Style x:Key="BackGhostButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="25"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="4" Padding="10,4">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#26FFFFFF"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="#42FFFFFF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
       </Setter>
     </Style>
     <Style x:Key="TitleButton" TargetType="Button">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="35"/>
+      <Setter Property="FontSize" Value="34"/>
       <Setter Property="Width" Value="72"/>
       <Setter Property="Height" Value="61"/>
       <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -63,6 +196,21 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#3DFFFFFF"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#66FFFFFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CloseTitleButton" TargetType="Button" BasedOn="{StaticResource TitleButton}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#E81E79"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#BA125E"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -78,20 +226,25 @@
               <Path x:Name="Card" Data="M25,1 H911 L857,152 H2 V23 Z" Fill="White" Stroke="#00BED8" StrokeThickness="2.8"/>
               <Path Data="M895,5 H904 L854,149 H845 Z" Fill="#04C8E9"/>
               <Border x:Name="CheckboxFace" Background="#FFFFFF" BorderBrush="#049CB1" BorderThickness="4"
-                      CornerRadius="5" Width="60" Height="60" HorizontalAlignment="Left"
+                      CornerRadius="4" Width="60" Height="60" HorizontalAlignment="Left"
                       VerticalAlignment="Center" Margin="31,0,0,9"/>
               <Path x:Name="Tick" Data="M0,13 L12,25 L35,1" Stroke="White" StrokeThickness="8"
+                    StrokeStartLineCap="Square" StrokeEndLineCap="Square"
                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="43,0,0,9" Visibility="Hidden"/>
               <ContentPresenter Margin="115,0,0,9" VerticalAlignment="Center" HorizontalAlignment="Left"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="CheckboxFace" Property="Background" Value="#ED1171"/>
+                <Setter TargetName="CheckboxFace" Property="BorderBrush" Value="#B90D59"/>
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
               </Trigger>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="Fill" Value="#E9FCFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Card" Property="Fill" Value="#ECFDFF"/>
+                <Setter TargetName="Card" Property="Stroke" Value="#00D8DE"/>
+              </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Card" Property="Stroke" Value="#805700"/>
+                <Setter TargetName="Card" Property="Stroke" Value="#F40A75"/>
                 <Setter TargetName="Card" Property="StrokeThickness" Value="4"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".68"/></Trigger>
@@ -100,44 +253,62 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="SideToolsDeck" TargetType="Grid">
+      <Setter Property="Visibility" Value="Visible"/>
+      <Style.Triggers>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding Visibility, ElementName=PanelSetupButton}" Value="Collapsed"/>
+            <Condition Binding="{Binding Visibility, ElementName=UninstallButton}" Value="Collapsed"/>
+            <Condition Binding="{Binding Visibility, ElementName=CheckStatusButton}" Value="Collapsed"/>
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </MultiDataTrigger>
+      </Style.Triggers>
+    </Style>
   </Window.Resources>
+
   <Viewbox Stretch="Uniform">
     <Canvas Width="1536" Height="1024" Background="{StaticResource Navy}" ClipToBounds="True">
       <Image x:Name="StageArt" Width="1536" Height="853" Canvas.Top="66" Stretch="Fill" IsHitTestVisible="False"/>
-      <Path x:Name="StepPath1" Data="M100,103 H373 L396,132 L365,166 H58 Z" Fill="White"/>
-      <Path x:Name="StepPath2" Data="M393,104 H707 L735,132 L702,169 H386 L418,132 Z" Fill="{StaticResource Pink}"/>
-      <Path x:Name="StepPath3" Data="M733,104 H994 L1005,127 L967,168 H729 L753,132 Z" Fill="White"/>
-      <TextBlock x:Name="StepText1" Text="游戏位置" Canvas.Left="91" Canvas.Top="109" Width="271"
+
+      <!-- Pixel-calibrated Step Chevrons (eliminate ghost borders over stage.png) -->
+      <Path x:Name="StepPath1" Data="M96,100 H377 L401,134 L369,169 H52 Z" Fill="White" Stroke="#0A5A78" StrokeThickness="2.5"/>
+      <Path x:Name="StepPath2" Data="M385,100 H712 L738,134 L704,170 H378 L413,134 Z" Fill="{StaticResource Pink}" Stroke="#0A5A78" StrokeThickness="2.5"/>
+      <Path x:Name="StepPath3" Data="M726,100 H998 L1012,131 L970,170 H720 L751,134 Z" Fill="White" Stroke="#0A5A78" StrokeThickness="2.5"/>
+      <TextBlock x:Name="StepText1" Text="游戏位置" Canvas.Left="90" Canvas.Top="111" Width="272"
                  FontSize="34" FontWeight="Bold" FontStyle="Italic" TextAlignment="Center"/>
-      <TextBlock x:Name="StepText2" Text="选择模组" Canvas.Left="423" Canvas.Top="109" Width="267"
+      <TextBlock x:Name="StepText2" Text="选择模组" Canvas.Left="423" Canvas.Top="111" Width="268"
                  FontSize="34" FontWeight="Bold" FontStyle="Italic" TextAlignment="Center" Foreground="White"/>
-      <TextBlock x:Name="StepText3" Text="完成" Canvas.Left="752" Canvas.Top="109" Width="238"
+      <TextBlock x:Name="StepText3" Text="完成" Canvas.Left="752" Canvas.Top="111" Width="236"
                  FontSize="34" FontWeight="Bold" FontStyle="Italic" TextAlignment="Center"/>
-      <TextBlock x:Name="Headline" Canvas.Left="90" Canvas.Top="220" Width="878" FontSize="76"
+
+      <TextBlock x:Name="Headline" Canvas.Left="90" Canvas.Top="218" Width="878" FontSize="74"
                  FontWeight="Black" FontStyle="Italic" Text="选择要安装的模组"/>
 
+      <!-- Left Main Setup Area -->
       <Canvas x:Name="SetupPage" Width="1020" Height="560" Canvas.Top="356">
         <Path Canvas.Left="50" Canvas.Top="5" Fill="#FAFFFF" Stroke="#01BADD" StrokeThickness="3.5"
               Data="M23,0 H938 V86 L914,112 H0 V24 Z M749,0 L693,112"/>
         <TextBlock x:Name="PathTitle" Text="正在检测 Steam 游戏" Canvas.Left="91" Canvas.Top="18"
                    Width="630" FontSize="31" FontWeight="Bold"/>
-        <TextBlock x:Name="GamePathText" Canvas.Left="91" Canvas.Top="68" Width="650" FontSize="23"/>
+        <TextBlock x:Name="GamePathText" Canvas.Left="91" Canvas.Top="68" Width="650" FontSize="23" Foreground="#325970"/>
         <Button x:Name="BrowseButton" Content="更改" Canvas.Left="821" Canvas.Top="32" Width="146" Height="56"
-                Style="{StaticResource AngleButton}" Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
+                Style="{StaticResource AngleButton}" Foreground="{StaticResource Ink}" Background="#F4FDFF" BorderBrush="#0A5A78"
                 AutomationProperties.Name="更改游戏目录"/>
         <Canvas x:Name="SelectModules" Width="992" Height="383" Canvas.Top="147">
           <CheckBox x:Name="DlaaBox" Style="{StaticResource Module}" Width="917" Height="162" Canvas.Left="51" Canvas.Top="6"
                     AutomationProperties.Name="Diva Native DLSS">
             <StackPanel>
-              <TextBlock Text="Diva Native DLSS" FontFamily="Arial" FontSize="44" FontWeight="Black" FontStyle="Italic"/>
-              <TextBlock x:Name="DlaaDescription" Text="原生分辨率抗锯齿 · 需要 RTX 显卡" FontSize="27" Margin="2,5,0,0"/>
+              <TextBlock Text="Diva Native DLSS" FontFamily="Segoe UI" FontSize="44" FontWeight="Black" FontStyle="Italic"/>
+              <TextBlock x:Name="DlaaDescription" Text="原生分辨率抗锯齿 · 需要 RTX 显卡" FontSize="26" Foreground="#285168" Margin="2,5,0,0"/>
             </StackPanel>
           </CheckBox>
           <CheckBox x:Name="PhysicsBox" Style="{StaticResource Module}" Width="917" Height="162" Canvas.Left="51" Canvas.Top="198"
                     AutomationProperties.Name="Diva Physics Timing" IsChecked="True">
             <StackPanel>
-              <TextBlock Text="Diva Physics Timing" FontFamily="Arial" FontSize="44" FontWeight="Black" FontStyle="Italic"/>
-              <TextBlock Text="服装物理 30 Hz · 头发沿用游戏设置" FontSize="27" Margin="2,5,0,0"/>
+              <TextBlock Text="Diva Physics Timing" FontFamily="Segoe UI" FontSize="44" FontWeight="Black" FontStyle="Italic"/>
+              <TextBlock Text="服装物理 30 Hz · 头发沿用游戏设置" FontSize="26" Foreground="#285168" Margin="2,5,0,0"/>
             </StackPanel>
           </CheckBox>
           <Image x:Name="DlaaArt" Width="253" Height="124" Canvas.Left="661" Canvas.Top="14"
@@ -150,38 +321,91 @@
                    TextWrapping="Wrap" LineHeight="48" Visibility="Collapsed"
                    Text="请选择 Steam 游戏目录，文件夹中应包含 DivaMegaMix.exe。安装前请退出游戏，并通过 DMM 安装 DivaModLoader。"/>
         <ProgressBar x:Name="WorkingBar" Canvas.Left="91" Canvas.Top="0" Width="648" Height="5"
-                     Visibility="Collapsed" IsIndeterminate="True" Foreground="#C8136B" Background="#BDEFF4"/>
+                     Visibility="Collapsed" IsIndeterminate="True" Foreground="#EE2E85" Background="#BDEFF4"/>
       </Canvas>
 
-      <Border x:Name="NeuralPanel" Canvas.Left="1090" Canvas.Top="392" Width="392"
-              Background="#F7FEFF" BorderBrush="#FFFFFF" BorderThickness="3" Padding="22,17">
-        <StackPanel>
-          <TextBlock Text="神经渲染（可选）" FontSize="26" FontWeight="Bold"/>
-          <TextBlock x:Name="NeuralSelection" Text="导入兼容的运行库后可用" FontSize="17"
-                     Margin="0,7,0,12" TextWrapping="Wrap"/>
-          <StackPanel Orientation="Horizontal">
+      <!-- Right Column Top: Slanted DIVA Pearl-Prism Neural Runtime Card (matches main panel slope) -->
+      <Grid x:Name="NeuralPanel" Canvas.Left="1032" Canvas.Top="356" Width="458" Height="232">
+        <!-- Deep teal offset drop-shadow matching left module cards -->
+        <Path Data="M50,9 H438 L456,27 L414,230 H8 Z" Fill="#0C5369" IsHitTestVisible="False"/>
+        <!-- Main slanted chamfered pearl-white card -->
+        <Path Data="M44,2 H432 L450,20 L408,223 H2 Z" Fill="#F5FDFF" Stroke="#00BED8" StrokeThickness="3" IsHitTestVisible="False"/>
+        <!-- Inner top prismatic accent line -->
+        <Path Data="M44,2 H432 L437,7 H43 Z" Fill="{StaticResource PrismAccent}" IsHitTestVisible="False"/>
+        <!-- Top-right inner prism corner accent -->
+        <Path Data="M416,3 H431 L448,20 L446,30 Z" Fill="#EE2E85" Opacity="0.86" IsHitTestVisible="False"/>
+        <!-- Right slanted cyan speed stripe -->
+        <Path Data="M437,26 H445 L403,219 H395 Z" Fill="#04C8E9" IsHitTestVisible="False"/>
+
+        <StackPanel Margin="48,22,52,18" VerticalAlignment="Center">
+          <!-- Header: Rotated DIVA Magenta Diamond + Title + Slanted "可选" Tag -->
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid Width="22" Height="22" Margin="0,2,11,0" VerticalAlignment="Center">
+              <Rectangle Width="15" Height="15" Fill="#EE2E85" Stroke="White" StrokeThickness="1.5"
+                         RenderTransformOrigin="0.5,0.5">
+                <Rectangle.RenderTransform><RotateTransform Angle="45"/></Rectangle.RenderTransform>
+              </Rectangle>
+            </Grid>
+            <TextBlock Text="神经渲染" FontSize="29" FontWeight="Black" VerticalAlignment="Center"/>
+            <Border Background="#E2F9FC" BorderBrush="#00BED8" BorderThickness="1.5"
+                    Padding="10,2" Margin="12,1,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><SkewTransform AngleX="-14"/></Border.RenderTransform>
+              <TextBlock Text="可选" FontSize="17" FontWeight="Bold" Foreground="#007A8E" RenderTransformOrigin="0.5,0.5">
+                <TextBlock.RenderTransform><SkewTransform AngleX="14"/></TextBlock.RenderTransform>
+              </TextBlock>
+            </Border>
+          </StackPanel>
+
+          <Rectangle Height="2" Margin="0,10,0,11" Fill="#CEEAF2"/>
+
+          <!-- Status line (larger & clearer at 720p) -->
+          <TextBlock x:Name="NeuralSelection" Text="导入兼容的运行库后可用" FontSize="20" Foreground="#285168"
+                     LineHeight="28" MaxHeight="56" Margin="0,0,0,14" TextWrapping="Wrap"/>
+
+          <!-- Action buttons row -->
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="ChooseNeuralButton" Content="选择 DLL 文件" Style="{StaticResource AngleButton}"
-                    Width="195" Height="45" FontSize="20" BorderBrush="#08334A" Background="#F8FFFF"
+                    Width="214" Height="48" FontSize="21" BorderBrush="#0A5A78" Background="#FFFFFF"
                     Foreground="{StaticResource Ink}"/>
-            <Button x:Name="ClearNeuralButton" Content="取消选择" Margin="10,0,0,0" FontSize="17"
-                    Background="Transparent" BorderThickness="0"/>
+            <Button x:Name="ClearNeuralButton" Content="取消选择" Margin="10,0,0,0" Height="44"
+                    Style="{StaticResource GhostLinkButton}"/>
           </StackPanel>
         </StackPanel>
-      </Border>
+      </Grid>
 
-      <Button x:Name="PanelSetupButton" Content="安装／修复面板" Canvas.Left="1090" Canvas.Top="690"
-              Width="240" Height="61" FontSize="26" Style="{StaticResource AngleButton}"
-              Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
-              Visibility="Collapsed"/>
-      <Button x:Name="UninstallButton" Content="卸载所选" Canvas.Left="1090" Canvas.Top="762"
-              Width="240" Height="61" FontSize="26" Style="{StaticResource AngleButton}"
-              Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
-              Visibility="Collapsed"/>
-      <Button x:Name="CheckStatusButton" Content="检查是否生效" Canvas.Left="1090" Canvas.Top="834"
-              Width="240" Height="61" FontSize="26" Style="{StaticResource AngleButton}"
-              Foreground="{StaticResource Ink}" Background="#F8FFFF" BorderBrush="{StaticResource Ink}"
-              Visibility="Collapsed"/>
+      <!-- Right Column Bottom: Auto-collapsing Pearl-Prism Tools Card -->
+      <Grid Canvas.Left="990" Canvas.Bottom="132" Width="454" Style="{StaticResource SideToolsDeck}">
+        <!-- Cleanly chamfered offset shadow -->
+        <Path Data="M16,0 H454 V88 L438,100 H0 V12 Z" Stretch="Fill" Fill="#0C5369" Margin="6,7,-6,-7" IsHitTestVisible="False"/>
+        <!-- Main chamfered pearl-frosted card -->
+        <Path Data="M16,0 H454 V88 L438,100 H0 V12 Z" Stretch="Fill" Fill="#F4FCFF" Stroke="#00BED8" StrokeThickness="2.8" IsHitTestVisible="False"/>
+        <!-- Left cyan speed stripe -->
+        <Rectangle Width="5" HorizontalAlignment="Left" Margin="16,18,0,16" Fill="#04C8E9" IsHitTestVisible="False"/>
 
+        <StackPanel Margin="34,15,28,17">
+          <!-- Compact DIVA section header -->
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,12" VerticalAlignment="Center">
+            <Rectangle Width="12" Height="12" Fill="#00C4D4" Margin="2,1,10,0" RenderTransformOrigin="0.5,0.5">
+              <Rectangle.RenderTransform><RotateTransform Angle="45"/></Rectangle.RenderTransform>
+            </Rectangle>
+            <TextBlock Text="快捷工具" FontSize="22" FontWeight="Black" Foreground="#18455C"/>
+          </StackPanel>
+
+          <Button x:Name="PanelSetupButton" Content="安装／修复面板" Height="56" Margin="0,0,0,10"
+                  FontSize="24" Style="{StaticResource WideAngleButton}"
+                  Foreground="{StaticResource Ink}" Background="#FFFFFF" BorderBrush="#0A5A78"
+                  Visibility="Collapsed"/>
+          <Button x:Name="CheckStatusButton" Content="检查是否生效" Height="56" Margin="0,0,0,10"
+                  FontSize="24" Style="{StaticResource WideAngleButton}"
+                  Foreground="{StaticResource Ink}" Background="#FFFFFF" BorderBrush="#0A5A78"
+                  Visibility="Collapsed"/>
+          <Button x:Name="UninstallButton" Content="卸载所选" Height="54"
+                  FontSize="24" Style="{StaticResource DangerAngleButton}"
+                  Visibility="Collapsed"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Finish Page -->
       <StackPanel x:Name="FinishPage" Canvas.Left="83" Canvas.Top="370" Width="810" Visibility="Collapsed">
         <TextBlock x:Name="FinishTitle" FontSize="35" FontWeight="Bold" TextWrapping="Wrap"/>
         <TextBlock x:Name="FinishInstructions" FontSize="27" Margin="0,24,0,0" LineHeight="44" TextWrapping="Wrap"/>
@@ -192,46 +416,49 @@
                 Width="235" Height="58" Margin="0,30,0,0"/>
       </StackPanel>
 
+      <!-- SEGA Deep-Navy Arcade Footer -->
       <Rectangle Width="1536" Height="107" Canvas.Top="917" Fill="{StaticResource Navy}"/>
-      <Rectangle Width="1536" Height="5" Canvas.Top="914" Fill="#16D8F3"/>
-      <TextBlock x:Name="Status" Canvas.Left="232" Canvas.Top="936" Width="740" FontSize="21"
+      <Rectangle Width="1536" Height="5" Canvas.Top="914" Fill="{StaticResource PrismAccent}"/>
+      <TextBlock x:Name="Status" Canvas.Left="232" Canvas.Top="934" Width="740" FontSize="21"
                  LineHeight="26" MaxHeight="52" TextWrapping="Wrap" Foreground="{StaticResource StatusInk}"/>
-      <Button x:Name="BackButton" Canvas.Left="38" Canvas.Top="944" Width="177" Height="57" Background="Transparent"
-              BorderThickness="0" FontSize="25" Foreground="White" AutomationProperties.Name="返回">
+      <Button x:Name="BackButton" Canvas.Left="32" Canvas.Top="940" Width="184" Height="62"
+              Style="{StaticResource BackGhostButton}" AutomationProperties.Name="返回">
         <StackPanel Orientation="Horizontal">
-          <Border BorderBrush="White" BorderThickness="2" CornerRadius="4" Padding="7,1" Margin="0,0,11,0">
-            <TextBlock Text="Esc" Foreground="White" FontFamily="Arial" FontWeight="Bold" FontStyle="Italic"/>
+          <Border BorderBrush="White" BorderThickness="2" CornerRadius="4" Padding="8,1" Margin="0,0,11,0">
+            <TextBlock Text="Esc" Foreground="White" FontFamily="Segoe UI" FontWeight="Bold" FontStyle="Italic"/>
           </Border>
           <TextBlock Text="返回" Foreground="White" FontWeight="Bold"/>
         </StackPanel>
       </Button>
-      <Button x:Name="DetailsButton" Canvas.Left="232" Canvas.Top="990" Width="178" Height="29"
-              Visibility="Collapsed" Background="#274861" BorderBrush="#6BC6D9" FontSize="16" Foreground="White" Content="查看安装详情"/>
+      <Button x:Name="DetailsButton" Canvas.Left="232" Canvas.Top="986" Width="192" Height="32"
+              Visibility="Collapsed" Style="{StaticResource AngleButton}"
+              Background="#1F425C" BorderBrush="#4EC9DE" FontSize="17" Foreground="White" Content="查看安装详情"/>
       <Button x:Name="PrimaryButton" Canvas.Left="1002" Canvas.Top="927" Width="511" Height="85"
               Style="{StaticResource PrimaryAction}" BorderBrush="White" AutomationProperties.Name="开始安装">
         <StackPanel Orientation="Horizontal">
           <TextBlock x:Name="PrimaryText" Text="开始安装" Foreground="White" FontWeight="Bold" FontSize="44"/>
           <Border BorderBrush="White" BorderThickness="3" CornerRadius="5" Padding="9,1" Margin="26,0,0,0"
                   VerticalAlignment="Center">
-            <TextBlock Text="Enter" Foreground="White" FontFamily="Arial" FontWeight="Bold" FontStyle="Italic" FontSize="27"/>
+            <TextBlock Text="Enter" Foreground="White" FontFamily="Segoe UI" FontWeight="Bold" FontStyle="Italic" FontSize="27"/>
           </Border>
         </StackPanel>
       </Button>
 
+      <!-- Title Bar -->
       <Canvas x:Name="TitleBar" Width="1536" Height="67" Background="{StaticResource Navy}">
         <Path Fill="#06D7F4" Data="M43,14 H59 L35,52 H19 Z M70,14 H86 L62,52 H46 Z M1226,0 H1260 L1198,65 H1161 Z"/>
         <Rectangle Width="1536" Height="5" Canvas.Top="64" Fill="#09E4FF"/>
-        <TextBlock Text="DIVA MOD INSTALLER" Canvas.Left="102" Canvas.Top="4" Foreground="White"
-                   FontSize="50" FontFamily="Arial" FontWeight="Black" FontStyle="Italic">
-          <TextBlock.LayoutTransform><ScaleTransform ScaleX="1.16"/></TextBlock.LayoutTransform>
+        <TextBlock Text="DIVA MOD INSTALLER" Canvas.Left="102" Canvas.Top="5" Foreground="White"
+                   FontSize="48" FontFamily="Segoe UI" FontWeight="Black" FontStyle="Italic">
+          <TextBlock.LayoutTransform><ScaleTransform ScaleX="1.08"/></TextBlock.LayoutTransform>
         </TextBlock>
-        <TextBlock Text="/  非官方模组安装器" Canvas.Left="849" Canvas.Top="10" Foreground="White"
-                   FontSize="34" FontWeight="Bold"/>
+        <TextBlock Text="/  非官方模组安装器" Canvas.Left="804" Canvas.Top="11" Foreground="White"
+                   FontSize="34" FontWeight="Bold" Opacity="0.92"/>
       </Canvas>
       <StackPanel Orientation="Horizontal" Canvas.Left="1319" Canvas.Top="1">
         <Button x:Name="MinimizeButton" Style="{StaticResource TitleButton}" Content="−" AutomationProperties.Name="最小化"/>
         <Button x:Name="MaximizeButton" Style="{StaticResource TitleButton}" Content="□" AutomationProperties.Name="最大化"/>
-        <Button x:Name="CloseButton" Style="{StaticResource TitleButton}" Content="×" AutomationProperties.Name="关闭"/>
+        <Button x:Name="CloseButton" Style="{StaticResource CloseTitleButton}" Content="×" AutomationProperties.Name="关闭"/>
       </StackPanel>
     </Canvas>
   </Viewbox>
