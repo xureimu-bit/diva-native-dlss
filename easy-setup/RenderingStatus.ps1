@@ -140,6 +140,8 @@ function Get-RenderingStatus([string] $Game) {
     $report.Session = $renderLog.Session
     if ($renderLog.Session -ne 'current') { return $report }
     $loaded = [regex]::Match($renderLog.Text, '^DivaNativeDLSS (\d+\.\d+\.\d+) ')
+    $sessionVersion = if ($loaded.Success) { [version]$loaded.Groups[1].Value } else { $version }
+    $mapped = $sessionVersion -ge [version]'0.2.13'
     if ($loaded.Success -and ([version]$loaded.Groups[1].Value -ge [version]'0.2.8') -ne $supportsColor) {
         $supportsColor = !$supportsColor
         $report.Color = if (!$supportsColor) { 'unsupported' } elseif ($colorRequested) { 'pending' } else { 'off' }
@@ -160,10 +162,23 @@ function Get-RenderingStatus([string] $Game) {
 
     switch -Regex ($renderLog.Text -split '\r?\n') {
         # A resize logs a new extent; earlier viewports describe the old swap chain.
-        '^game backbuffer extent=' { $screen = $null; $scene = ''; $geometry = $false }
+        '^game backbuffer extent=' {
+            $screen = $null; $scene = ''; $geometry = $false
+            if ($dlaa -eq 'active' -or $dlaa -like 'capture_*') { $dlaa = 'pending'; $nrActive = $false }
+        }
+        '^scene capture blocked code=(1[1-6]) ' {
+            if ($dlaa -notin @('off','failed')) { $dlaa = 'capture_' + $Matches[1]; $nrActive = $false }
+        }
+        '^scene capture active extent=\d+x\d+ nr=([01])' {
+            if (!$debug -and !$diagnostic -and $dlaa -notin @('off','failed')) {
+                $dlaa = 'active'
+                $nrActive = $Matches[1] -eq '1'
+            }
+        }
         '^draw viewport=(\d+)x(\d+) origin=\S+ screen=(\d+)x(\d+) ' {
-            # DLAA only takes a single-sample scene drawn at the backbuffer size. A near-full-size
-            # 16:9 or screen-shaped scene of another size (supersampling, 16:9 on 16:10) is skipped silently.
+            # Only older builds require exact dimensions. A large viewport
+            # alone is not a diagnosis for builds that remap scene data.
+            if ($mapped) { continue }
             $w = [long]$Matches[1]; $h = [long]$Matches[2]; $sw = [long]$Matches[3]; $sh = [long]$Matches[4]
             if (($w -ne $sw -or $h -ne $sh) -and $w * 4 -ge $sw * 3 -and $h * 4 -ge $sh * 3 -and
                 ($w * 9 -eq $h * 16 -or $w * $sh -eq $h * $sw)) { $scene = "${w}x$h"; $screen = "${sw}x$sh" }
@@ -186,7 +201,7 @@ function Get-RenderingStatus([string] $Game) {
         }
         '^DLSS unavailable;' { $dlaa = 'failed'; $nrActive = $false }
         '^frame=\d+ .*\bevaluate=00000001 publish=1 (?:held=0 )?extent=' {
-            if (!$debug -and !$diagnostic -and $dlaa -in @('pending', 'active')) { $dlaa = 'active' }
+            if (!$debug -and !$diagnostic -and $dlaa -notin @('off', 'failed')) { $dlaa = 'active' }
         }
         '^NR requested=([01])' { $neuralOff = $Matches[1] -eq '0'; $nrActive = $false }
         '^NR successful frames=(\d+);' {
@@ -217,7 +232,7 @@ function Get-RenderingStatus([string] $Game) {
     if ($nrFailure -and $report.NeuralFile -eq 'verified') {
         $report.Neural = if ($neuralOff) { 'off' } elseif ($nrFailure.StartsWith('external neural add-on')) { 'external' } else { 'failed' }
     } elseif ($report.NeuralFile -eq 'verified') {
-        $report.Neural = if ($neuralOff) { 'off' } elseif ($report.Dlaa -in @('off', 'motion_debug', 'diagnostic', 'failed', 'extent_mismatch')) { 'needs_dlaa' }
+        $report.Neural = if ($neuralOff) { 'off' } elseif ($report.Dlaa -like 'capture_*' -or $report.Dlaa -in @('off', 'motion_debug', 'diagnostic', 'failed', 'extent_mismatch')) { 'needs_dlaa' }
                          elseif ($nrActive -and $dlaa -eq 'active') { 'active' } else { 'pending' }
     }
     return $report
