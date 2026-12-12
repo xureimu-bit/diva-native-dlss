@@ -152,7 +152,7 @@ void Log(const char* format,...){std::lock_guard<std::mutex> lock(logMutex);char
 extern "C" __declspec(dllexport) void Init(){
     if(started.exchange(true))return;
     panelChannel.Open();
-    Log("DivaNativeDLSS 0.2.12 experimental NR build loaded; native scene data before UI");
+    Log("DivaNativeDLSS 0.2.13 experimental NR build loaded; native scene data before UI");
 }
 // Optional integration boundary, also exercised by the GPU validation host.
 extern "C" __declspec(dllexport) void DivaNativeDLSSBeginOverlay(){if(!stopped)renderer.BeginOverlay();}

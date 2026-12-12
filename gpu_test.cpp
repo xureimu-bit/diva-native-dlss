@@ -58,10 +58,26 @@ int main(int argc,char** argv){
     const bool testStyle=argc>1&&strstr(argv[1],"-style")!=nullptr;
     const bool testCompare=testColor&&testPause&&strstr(argv[1],"compare")!=nullptr;
     const bool testWarp=argc>1&&strstr(argv[1],"warp")!=nullptr;
-    UINT testWidth=testScale?2560:1280,testHeight=testScale?1440:720;
+    // -inset and -wide exercise non-zero viewport origins on a full-size
+    // target. -ssaa and -low use a separate 16:9 target up to pass_sprite.
+    const bool inset=argc>1&&strstr(argv[1],"-inset");
+    const bool wide=argc>1&&strstr(argv[1],"-wide");
+    const bool tall=argc>1&&strstr(argv[1],"-tall");
+    const bool ssaa=argc>1&&strstr(argv[1],"-ssaa");
+    const bool low=argc>1&&strstr(argv[1],"-low");
+    const bool stencil=argc>1&&strstr(argv[1],"-stencil");
+    const bool packed=argc>1&&strstr(argv[1],"-packed");
+    const UINT samples=argc>1&&strstr(argv[1],"-msaa")?4:1;
+    const bool custom=inset||wide||tall||ssaa||low||samples>1;
+    if(custom&&(!testOffscreen||testPause||testScale))return 40;
+    // testWidth/Height are the actual pre-UI target, not necessarily the window.
+    UINT windowW=wide?1680:1280,windowH=wide?720:800;
+    UINT testWidth=custom?(ssaa?2560:low?960:windowW):testScale?2560:1280;
+    UINT testHeight=custom?(ssaa?1440:low?540:windowH):testScale?1440:720;
+    const UINT marginX=wide?200:0,marginY=inset?40:0;
     WNDCLASSW wc{};wc.lpfnWndProc=WindowProc;wc.lpszClassName=L"DivaDLSSGpuTest";wc.hInstance=GetModuleHandleW(nullptr);RegisterClassW(&wc);
     HWND window=CreateWindowW(wc.lpszClassName,L"Diva DLSS GPU Test",WS_OVERLAPPEDWINDOW,0,0,1280,720,nullptr,nullptr,wc.hInstance,nullptr);
-    DXGI_SWAP_CHAIN_DESC sd{};sd.BufferDesc.Width=testWidth;sd.BufferDesc.Height=testHeight;sd.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;sd.BufferCount=1;sd.OutputWindow=window;sd.SampleDesc.Count=1;sd.Windowed=TRUE;
+    DXGI_SWAP_CHAIN_DESC sd{};sd.BufferDesc.Width=custom?windowW:testWidth;sd.BufferDesc.Height=custom?windowH:testHeight;sd.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;sd.BufferCount=1;sd.OutputWindow=window;sd.SampleDesc.Count=1;sd.Windowed=TRUE;
     ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> c;ComPtr<IDXGISwapChain> swap;
     HRESULT hr=D3D11CreateDeviceAndSwapChain(nullptr,testWarp?D3D_DRIVER_TYPE_WARP:D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&sd,&swap,&device,nullptr,&c);printf("device=%08X\n",hr);if(FAILED(hr))return 1;
     HMODULE mod=LoadLibraryA(argc>2?argv[2]:".\\DivaNativeDLSS.dll");if(!mod){printf("mod load=%lu\n",GetLastError());return 2;}
@@ -99,23 +115,29 @@ int main(int argc,char** argv){
     bd.ByteWidth=sizeof(uiVertices);bd.BindFlags=D3D11_BIND_VERTEX_BUFFER;data.pSysMem=uiVertices;ComPtr<ID3D11Buffer> uiVB;device->CreateBuffer(&bd,&data,&uiVB);
     ComPtr<ID3D11Texture2D> sceneColor;
     ComPtr<ID3D11Texture2D> back,depth,stage;swap->GetBuffer(0,IID_PPV_ARGS(&back));ComPtr<ID3D11RenderTargetView> rtv;device->CreateRenderTargetView(back.Get(),nullptr,&rtv);
-    D3D11_TEXTURE2D_DESC td{};td.Width=testWidth;td.Height=testHeight;td.MipLevels=1;td.ArraySize=1;td.SampleDesc.Count=1;td.Format=DXGI_FORMAT_D32_FLOAT;td.BindFlags=D3D11_BIND_DEPTH_STENCIL;device->CreateTexture2D(&td,nullptr,&depth);ComPtr<ID3D11DepthStencilView> dsv;device->CreateDepthStencilView(depth.Get(),nullptr,&dsv);
-    back->GetDesc(&td);td.BindFlags=0;td.Usage=D3D11_USAGE_STAGING;td.CPUAccessFlags=D3D11_CPU_ACCESS_READ;device->CreateTexture2D(&td,nullptr,&stage);
+    D3D11_TEXTURE2D_DESC td{};td.Width=testWidth;td.Height=testHeight;td.MipLevels=1;td.ArraySize=1;td.SampleDesc.Count=samples;td.Format=stencil?DXGI_FORMAT_D32_FLOAT_S8X24_UINT:packed?DXGI_FORMAT_D24_UNORM_S8_UINT:DXGI_FORMAT_D32_FLOAT;td.BindFlags=D3D11_BIND_DEPTH_STENCIL;device->CreateTexture2D(&td,nullptr,&depth);ComPtr<ID3D11DepthStencilView> dsv;device->CreateDepthStencilView(depth.Get(),nullptr,&dsv);
+    ComPtr<ID3D11Texture2D> readback;
+    if(custom){
+        back->GetDesc(&td);td.Width=testWidth;td.Height=testHeight;
+        if(FAILED(device->CreateTexture2D(&td,nullptr,&readback)))return 41;
+    }
+    auto display=[&](){return custom?readback.Get():back.Get();};
+    display()->GetDesc(&td);td.BindFlags=0;td.Usage=D3D11_USAGE_STAGING;td.CPUAccessFlags=D3D11_CPU_ACCESS_READ;device->CreateTexture2D(&td,nullptr,&stage);
     const auto makeScene=[&](){
         if(!testOffscreen)return;
-        D3D11_TEXTURE2D_DESC sceneDesc{};back->GetDesc(&sceneDesc);sceneDesc.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
+        D3D11_TEXTURE2D_DESC sceneDesc{};display()->GetDesc(&sceneDesc);sceneDesc.SampleDesc.Count=samples;sceneDesc.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
         device->CreateTexture2D(&sceneDesc,nullptr,&sceneColor);rtv.Reset();device->CreateRenderTargetView(sceneColor.Get(),nullptr,&rtv);
     };makeScene();
     ComPtr<ID3D11Texture2D> frozenRaw,frozenDisplay; unsigned char expectedNative[4]{};
     unsigned long long styleImages[4]{};
     const int frameLimit = testStyle ? 384 : testScale ? 264 : testColor&&!testCompare ? 132 : testTuning ? 126 : 24;
     for(int frame=0;frame<frameLimit;frame++){
-        if(frame==12&&!testScale){
+        if(frame==12&&!testScale&&!custom){
             c->ClearState();sceneColor.Reset();rtv.Reset();back.Reset();stage.Reset();dsv.Reset();depth.Reset();
             testWidth=1600;testHeight=900;hr=swap->ResizeBuffers(1,testWidth,testHeight,DXGI_FORMAT_R8G8B8A8_UNORM,0);if(FAILED(hr)){printf("FAIL ResizeBuffers=%08X\n",hr);return 8;}
             onResize(swap.Get());
             swap->GetBuffer(0,IID_PPV_ARGS(&back));device->CreateRenderTargetView(back.Get(),nullptr,&rtv);
-            td.Width=testWidth;td.Height=testHeight;td.Format=DXGI_FORMAT_D32_FLOAT;td.BindFlags=D3D11_BIND_DEPTH_STENCIL;td.Usage=D3D11_USAGE_DEFAULT;td.CPUAccessFlags=0;device->CreateTexture2D(&td,nullptr,&depth);device->CreateDepthStencilView(depth.Get(),nullptr,&dsv);
+            td.Width=testWidth;td.Height=testHeight;td.Format=stencil?DXGI_FORMAT_D32_FLOAT_S8X24_UINT:packed?DXGI_FORMAT_D24_UNORM_S8_UINT:DXGI_FORMAT_D32_FLOAT;td.BindFlags=D3D11_BIND_DEPTH_STENCIL;td.Usage=D3D11_USAGE_DEFAULT;td.CPUAccessFlags=0;device->CreateTexture2D(&td,nullptr,&depth);device->CreateDepthStencilView(depth.Get(),nullptr,&dsv);
             back->GetDesc(&td);td.BindFlags=0;td.Usage=D3D11_USAGE_STAGING;td.CPUAccessFlags=D3D11_CPU_ACCESS_READ;device->CreateTexture2D(&td,nullptr,&stage);makeScene();
         }
         if (testScale && (frame == 119 || frame == 239)) {
@@ -145,13 +167,13 @@ int main(int argc,char** argv){
         }
         float offset[]={-.1f+(frame%24)*.02f,0,0,0};c->UpdateSubresource(cb.Get(),0,nullptr,offset,0,0);
         float clear[]={0,0,0,1};c->ClearRenderTargetView(rtv.Get(),clear);c->ClearDepthStencilView(dsv.Get(),D3D11_CLEAR_DEPTH,1,0);
-        auto target=rtv.Get();c->OMSetRenderTargets(1,&target,dsv.Get());D3D11_VIEWPORT vp{0,0,float(testWidth),float(testHeight),0,1};c->RSSetViewports(1,&vp);c->RSSetState(nullptr);
+        auto target=rtv.Get();c->OMSetRenderTargets(1,&target,dsv.Get());D3D11_VIEWPORT vp{float(marginX),float(marginY),float(testWidth-2*marginX),float(testHeight-2*marginY),0,1};c->RSSetViewports(1,&vp);c->RSSetState(nullptr);
         c->IASetInputLayout(layout.Get());c->IASetPrimitiveTopology(testStrip?D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP:D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);UINT stride=24,zero=0;auto buffer=vb.Get();c->IASetVertexBuffers(0,1,&buffer,&stride,&zero);
         c->VSSetShader(vs.Get(),nullptr,0);c->PSSetShader(ps.Get(),nullptr,0);auto constant=cb.Get();c->VSSetConstantBuffers(0,1,&constant);c->PSSetConstantBuffers(0,1,&constant);
         c->IASetIndexBuffer(ib.Get(),DXGI_FORMAT_R16_UINT,0);if(testInstanced)c->DrawIndexedInstanced(testStrip?4:3,2,0,0,2);else c->DrawIndexed(testStrip?4:3,0,0);
         ComPtr<ID3D11Buffer> saved;c->PSGetConstantBuffers(0,1,&saved);if(saved.Get()!=cb.Get()){printf("FAIL state restoration\n");return 3;}
         UINT vpCount=1;D3D11_VIEWPORT restored{};c->RSGetViewports(&vpCount,&restored);
-        if(vpCount!=1||restored.TopLeftX!=0||restored.TopLeftY!=0||restored.Width!=vp.Width||restored.Height!=vp.Height){printf("FAIL viewport restoration\n");return 11;}
+        if(vpCount!=1||restored.TopLeftX!=vp.TopLeftX||restored.TopLeftY!=vp.TopLeftY||restored.Width!=vp.Width||restored.Height!=vp.Height){printf("FAIL viewport restoration\n");return 11;}
         {
             if(testPause&&frame==frameLimit-1){
                 auto scene=sceneColor?sceneColor.Get():back.Get();
@@ -159,9 +181,14 @@ int main(int argc,char** argv){
                 if(FAILED(device->CreateTexture2D(&td,nullptr,&frozenRaw)))return 13;
                 c->CopyResource(frozenRaw.Get(),scene);
             }
+            if(custom){
+                D3D11_VIEWPORT uiVp{0,0,float(testWidth),float(testHeight),0,1};
+                c->RSSetViewports(1,&uiVp);
+            }
             beginUI();c->OMSetRenderTargets(1,&target,testUIDepth?dsv.Get():nullptr);c->IASetInputLayout(uiLayout.Get());buffer=uiVB.Get();c->IASetVertexBuffers(0,1,&buffer,&stride,&zero);c->VSSetShader(uiVS.Get(),nullptr,0);c->PSSetShader(uiPS.Get(),nullptr,0);c->Draw(6,0);endUI();
         }
-        if(sceneColor)c->CopyResource(back.Get(),sceneColor.Get());
+        if(samples>1)c->ResolveSubresource(display(),0,sceneColor.Get(),0,DXGI_FORMAT_R8G8B8A8_UNORM);
+        else if(sceneColor)c->CopyResource(display(),sceneColor.Get());
         if(testPause&&frame==frameLimit-1){
             back->GetDesc(&td);td.BindFlags=0;
             if(FAILED(device->CreateTexture2D(&td,nullptr,&frozenDisplay)))return 13;
@@ -170,9 +197,9 @@ int main(int argc,char** argv){
         onFrame(swap.Get());
         
         const bool styleSample=testStyle&&frame%120==20;
-        if(frame==8||frame==20||(testScale&&(frame==140||frame==260))||(testColor&&frame==129)||styleSample){c->CopyResource(stage.Get(),back.Get());D3D11_MAPPED_SUBRESOURCE mapped{};hr=c->Map(stage.Get(),0,D3D11_MAP_READ,0,&mapped);if(FAILED(hr))return 5;
+        if(frame==8||frame==20||(testScale&&(frame==140||frame==260))||(testColor&&frame==129)||styleSample){c->CopyResource(stage.Get(),display());D3D11_MAPPED_SUBRESOURCE mapped{};hr=c->Map(stage.Get(),0,D3D11_MAP_READ,0,&mapped);if(FAILED(hr))return 5;
             auto pixel=static_cast<unsigned char*>(mapped.pData)+(testHeight/2)*mapped.RowPitch+(testWidth/2)*4;printf("center[%ux%u]=%u,%u,%u,%u\n",testWidth,testHeight,pixel[0],pixel[1],pixel[2],pixel[3]);
-            int expected=int((.5f-float(testWidth)*.01f/64.f)*255.f);
+            int expected=int((.5f-float(custom?1280:testWidth)*.01f/64.f)*255.f);
             bool good=!testMotion||(abs(int(pixel[0])-expected)<=2&&pixel[1]>=125&&pixel[1]<=130);
             // The NR model may grade the scene differently at the two sizes.
             if(testScale)good=good&&pixel[2]>pixel[1]&&pixel[1]>50&&pixel[3]==255;
@@ -196,7 +223,18 @@ int main(int argc,char** argv){
                 auto p=static_cast<unsigned char*>(mapped.pData)+30*mapped.RowPitch+30*4;
                 if(p[0]>90){printf("FAIL status badge did not render\n");good=false;}
             }
-            if(testMotion){
+            if(marginX||marginY){
+                // Bottom and right bars should stay exactly as cleared, even
+                // when the shader would otherwise paint a non-black value.
+                for(UINT y=0;y<testHeight;++y)for(UINT x=0;x<testWidth;++x){
+                    if(x>=marginX&&x<testWidth-marginX&&y>=marginY&&y<testHeight-marginY)continue;
+                    if(x<testWidth/5+1&&y<testHeight/5+1)continue; // UI
+                    auto bar=static_cast<unsigned char*>(mapped.pData)+y*mapped.RowPitch+x*4;
+                    if(bar[0]||bar[1]||bar[2]||bar[3]!=255)good=false;
+                }
+                printf("bars and motion %s\n",good?"ok":"FAIL");
+            }
+            if(testMotion&&!custom){
                 const UINT points[5][2]={{testWidth-20,20},{20,testHeight-20},{testWidth-20,testHeight-20},{testWidth/2,20},{testWidth/2,testHeight-20}};
                 for(const auto& point:points){auto p=static_cast<unsigned char*>(mapped.pData)+point[1]*mapped.RowPitch+point[0]*4;
                     good&=abs(int(p[0])-128)<=1&&abs(int(p[1])-128)<=1&&abs(int(p[2])-128)<=1;

@@ -1,6 +1,6 @@
 # Diva Native DLSS
 
-[![Release](https://img.shields.io/badge/Release-1.4.0--rc.4-00BADE?style=flat-square)](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.4)
+[![Release](https://img.shields.io/badge/Release-1.4.0--rc.5-00BADE?style=flat-square)](https://github.com/xureimu-bit/diva-native-dlss/releases)
 ![C++ / Direct3D 11](https://img.shields.io/badge/C%2B%2B17%20%2F%20Direct3D%2011-00599C?style=flat-square)
 ![NVIDIA NGX DLAA](https://img.shields.io/badge/NVIDIA%20NGX-DLAA-76B900?style=flat-square)
 ![C# / WPF / WebView2](https://img.shields.io/badge/C%23%20%2F%20WPF%20%2F%20WebView2-512BD4?style=flat-square)
@@ -10,9 +10,9 @@
 
 - **真几何运动矢量重建**：通过挂钩 D3D11 绘制调用并重放受支持的顶点着色器，利用 **Stream Output** 提取游戏变换后的裁剪空间顶点，重建包含摄像机、模型与骨骼动画的精确像素运动矢量与深度——不依赖游戏原有 TAA，也不使用屏幕图像估算的光流。
 - **同分辨率 DLAA 与 UI 边界隔离**：采用 `PerfQualityValue = 5`（输入与输出分辨率一致），并在 GPU 事件 `pass_sprite` 边界前完成 DLAA / 神经渲染 / 调色合成，保证游戏后续歌词与 HUD 保持原始像素清晰度。
-- **整合包 1.4.0-rc.4**：集成 **Diva Native DLSS 0.2.12**、**Diva Physics Timing 0.1.18**（物理模组）与 **Diva Mod Panels 0.1.7**（`Ctrl+F8` 游戏内面板），适配 **DMM PR56 / DivaModLoader**。
+- **整合包 1.4.0-rc.5**：集成 **Diva Native DLSS 0.2.13**、**Diva Physics Timing 0.1.18**（物理模组）与 **Diva Mod Panels 0.1.8**（`Ctrl+F8` Project DIVA 原生风格游戏内面板），适配 **DMM PR56 / DivaModLoader**。
 
-[下载简中整合包 1.4.0-rc.4](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.4) · [单独下载 DLAA 0.2.4](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/v0.2.4) · [可调物理模组](https://github.com/xureimu-bit/diva-physics-timing) · [English Documentation](#english)
+[下载简中整合包 1.4.0-rc.5](https://github.com/xureimu-bit/diva-native-dlss/releases) · [单独下载 DLAA 0.2.4](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/v0.2.4) · [可调物理模组](https://github.com/xureimu-bit/diva-physics-timing) · [English Documentation](#english)
 
 ---
 
@@ -34,9 +34,9 @@
 
 | 模块 / 组件 | 核心能力 | 关键技术实现 | 对应源码 / 文档 |
 | :--- | :--- | :--- | :--- |
-| **原生渲染模组**<br>`DivaNativeDLSS.dll` (`0.2.12`) | 原生分辨率 DLAA、可选内置神经渲染、独立 SDR 3D 场景调色、暂停画面保持与即时 A/B 对比 | MinHook 挂钩 D3D11 绘制与 `ID3DUserDefinedAnnotation`；Halton 子像素视口抖动；Stream Output 几何重放与跨帧顶点配对；D3D11/D3D12 共享 NT 句柄 + Fence 同步；`PipelineState` 全管线保护与 SEH 容错回退 | [src/main.cpp](src/main.cpp)<br>[src/render.hpp](src/render.hpp)<br>[src/neural.cpp](src/neural.cpp)<br>[src/color_grade.hpp](src/color_grade.hpp) |
-| **物理与游戏内面板联动**<br>`DivaModPanels.dll` (`0.1.7`) + `Diva Mod Settings.exe` | 游戏内按 `Ctrl+F8` 呼出透明悬浮面板，统一调整神经渲染、SDR 调色与 `Diva Physics Timing` (`0.1.18`) 头发/服装物理 | 无激活式 WinForms + WebView2 + `DirectComposition` 合成覆盖；`Local\Diva.NativePanel.v1.<pid>` 116 字节序列校验共享内存实现滑条即时预览与「按住看调色前」；互斥锁原子写回 INI 并触发 500 ms 热重载 | [easy-setup/panels/DivaModPanels.cpp](easy-setup/panels/DivaModPanels.cpp)<br>[easy-setup/gui/GameSettingsPanels.cs](easy-setup/gui/GameSettingsPanels.cs)<br>[easy-setup/gui/PanelComposition.cs](easy-setup/gui/PanelComposition.cs)<br>[src/panel_link.hpp](src/panel_link.hpp) |
-| **简中图形安装器**<br>`Diva Mod Installer.exe` (`1.4.0-rc.4`) | Steam 游戏自动定位、显卡检测与默认勾选、组件独立安装/升级/备份卸载、运行库 SHA-256 校验与游戏内生效诊断 | C# / WPF 前端驱动 PowerShell 后端；支持 `nvngx_dlss.dll` (`310.2.1`) 自动拉取与校验、5 份 `nvngx_dlssnr.dll` 指纹白名单校验、DML `priority` 自动登记、基于日志与进程句柄的「检查是否生效」 | [easy-setup/Install.ps1](easy-setup/Install.ps1)<br>[easy-setup/RenderingStatus.ps1](easy-setup/RenderingStatus.ps1)<br>[easy-setup/gui/Installer.cs](easy-setup/gui/Installer.cs)<br>[easy-setup/README.md](easy-setup/README.md) |
+| **原生渲染模组**<br>`DivaNativeDLSS.dll` (`0.2.13`) | 原生分辨率 DLAA、16:10 / 超宽屏居中 16:9 场景对齐、可选内置神经渲染、独立 SDR 3D 场景调色、暂停画面保持与即时 A/B 对比 | MinHook 挂钩 D3D11 绘制与 `ID3DUserDefinedAnnotation`；`SceneRect` 场景/窗口布局对齐；Halton 子像素视口抖动；Stream Output 几何重放与跨帧顶点配对；D3D11/D3D12 共享 NT 句柄 + Fence 同步；`PipelineState` 全管线保护与 SEH 容错回退 | [src/main.cpp](src/main.cpp)<br>[src/render.hpp](src/render.hpp)<br>[src/scene_layout.hpp](src/scene_layout.hpp)<br>[src/neural.cpp](src/neural.cpp)<br>[src/color_grade.hpp](src/color_grade.hpp) |
+| **物理与游戏内面板联动**<br>`DivaModPanels.dll` (`0.1.8`) + `Diva Mod Settings.exe` | 游戏内按 `Ctrl+F8` 从左侧滑入 Project DIVA 原生风格透明浮窗（支持 `Ctrl+[` / `Ctrl+]` 切页与启动后台预热），统一调整神经渲染、SDR 调色与 `Diva Physics Timing` (`0.1.18`) 头发/服装物理 | 无激活式 WinForms + WebView2 + `DirectComposition` 合成覆盖；启动 2.5 秒 `--hidden` 后台预热；`Local\Diva.NativePanel.v1.<pid>` 116 字节序列校验共享内存实现滑条即时预览与「按住看调色前」；互斥锁原子写回 INI 并触发 500 ms 热重载 | [easy-setup/panels/DivaModPanels.cpp](easy-setup/panels/DivaModPanels.cpp)<br>[easy-setup/gui/GameSettingsPanels.cs](easy-setup/gui/GameSettingsPanels.cs)<br>[easy-setup/gui/PanelComposition.cs](easy-setup/gui/PanelComposition.cs)<br>[src/panel_link.hpp](src/panel_link.hpp) |
+| **简中图形安装器**<br>`Diva Mod Installer.exe` (`1.4.0-rc.5`) | Steam 游戏自动定位、显卡检测与默认勾选、组件独立安装/升级/备份卸载、运行库 SHA-256 校验与游戏内生效/场景捕获诊断 | C# / WPF 前端驱动 PowerShell 后端；支持 `nvngx_dlss.dll` (`310.2.1`) 自动拉取与校验、5 份 `nvngx_dlssnr.dll` 指纹白名单校验、DML `priority` 自动登记、基于日志与进程句柄的「检查是否生效」 | [easy-setup/Install.ps1](easy-setup/Install.ps1)<br>[easy-setup/RenderingStatus.ps1](easy-setup/RenderingStatus.ps1)<br>[easy-setup/gui/Installer.cs](easy-setup/gui/Installer.cs)<br>[easy-setup/README.md](easy-setup/README.md) |
 | **GPU 自动化验证工具**<br>`gpu_test.exe` | 脱离游戏本体，在真实 D3D11 GPU 上自动化回归渲染管线与交互契约 | 构造离屏/交换链 3D 绘制、Resize、UI 深度保护、运动矢量精度、暂停与菜单变更透传、按键边缘防连发、`Ctrl+Fn` 热重绑、NR 缩放/风格切换/失败回退及调色 A/B 对比测试 | [gpu_test.cpp](gpu_test.cpp)<br>[CMakeLists.txt](CMakeLists.txt) |
 
 ---
@@ -111,13 +111,14 @@ diva-native-dlss/
 │   ├── RenderingStatus.ps1         # 游戏运行态与日志诊断脚本（供「检查是否生效」调用）
 │   ├── Package.py                  # 整合发行包组装与 SHA256SUMS.txt 生成脚本
 │   ├── README.md / README.txt      # 整合安装器构建与详细用户手册
-│   ├── RELEASE_NOTES.md            # 整合包 1.4.0-rc.4 更新说明
+│   ├── RELEASE_NOTES.md            # 整合包 1.4.0-rc.5 更新说明
 │   ├── gui/                        # C# / WPF 安装器与 WebView2 统一面板宿主源码
 │   └── panels/                     # C++ DML 面板启动器 (DivaModPanels.cpp) 与前端 UI 资源
 ├── licenses/                       # 第三方许可原文（NVIDIA RTX SDK、MinHook、AeonSR）
 ├── src/                            # 核心 C++ / Direct3D 11 渲染模组源码
 │   ├── main.cpp                    # DML 导出生命周期、MinHook 安装与窗口消息挂钩
 │   ├── render.hpp                  # 抖动、Stream Output 捕获、运动矢量重建、合成与暂停保持
+│   ├── scene_layout.hpp            # 16:10 / 超宽屏 / 独立场景纹理与可见区域布局对齐
 │   ├── common.hpp                  # NGX D3D11 DLAA 封装与 SEH 安全调用包装
 │   ├── state.hpp                   # D3D11 即时上下文完整管线状态保存与恢复 (PipelineState)
 │   ├── neural.hpp / neural.cpp     # D3D11/D3D12 共享资源神经渲染桥接、SHA-256 校验与 GPU 耗时采样
@@ -149,17 +150,17 @@ diva-native-dlss/
 
 ---
 
-### 方式一：简中图形安装器（推荐，1.4.0-rc.4）
+### 方式一：简中图形安装器（推荐，1.4.0-rc.5）
 
-整合包 **1.4.0-rc.4** 包含 `Diva Native DLSS 0.2.12`、`Diva Physics Timing 0.1.18` 与 `Diva Mod Panels 0.1.7`。
+整合包 **1.4.0-rc.5** 包含 `Diva Native DLSS 0.2.13`、`Diva Physics Timing 0.1.18` 与 `Diva Mod Panels 0.1.8`。
 
 1. 先通过 DMM 安装 DivaModLoader，并**完全退出游戏**。
 2. 从 Releases 下载整合包并**完整解压整个 ZIP**，双击 `Diva Mod Installer.exe`。
 3. 安装器会自动查找 Steam 游戏目录（也可手动选择包含 `DivaMegaMix.exe` 的目录）：
    - 检测到 NVIDIA RTX 显卡时默认勾选渲染与物理模组，其他显卡默认仅勾选物理模组，可按需独立选择；
    - 若游戏根目录缺少 `nvngx_dlss.dll`，安装器会从 NVIDIA 官方 GitHub 仓库下载 `310.2.1`（约 47 MiB）并自动核对 SHA-256；
-   - 支持从已验证的 `0.2.4` – `0.2.11` 升级并保留原有 `settings.ini` 与 `color.ini`；
-   - 安装器同时安装统一面板并自动登记 DMM 加载顺序，已装本体的玩家可点击「安装／修复面板」。
+   - 支持从已验证的 `0.2.4` – `0.2.12` 升级并保留原有 `settings.ini` 与 `color.ini`；
+   - 安装器同时安装统一面板并自动登记 DMM 加载顺序，已装本体的玩家可点击「安装／修复面板」（注意：只修复面板不会更新渲染器）。
 4. 从 DMM 启动游戏，进入 3D PV 后按 **`Ctrl+F8`** 打开或收起统一设置面板（无需 ReShade）。
 5. 播放 3D PV 约 10 秒后保持游戏运行，可在安装器点击「**检查是否生效**」，查看 DMM 启用状态、DLAA、内置神经渲染、调色及物理修正的实际运行结果。
 6. **卸载与命令行**：退出游戏后在安装器勾选模组并点击「卸载所选」，原文件与配置会完整备份至游戏目录下的 `Diva Mod Installer Backups`。高级用户也可继续使用 [Install.cmd](easy-setup/Install.cmd) / [Install.ps1](easy-setup/Install.ps1)（支持 `-GamePath`、`-Components DLAA|Physics|Panels|Both`、`-NeuralRuntimePath`、`-Uninstall`）。更多细节见 [整合包详细说明](easy-setup/README.txt)。
@@ -177,7 +178,7 @@ diva-native-dlss/
 
 ---
 
-### 方式三：开发预览版内置神经渲染与调色（0.2.12）
+### 方式三：开发预览版内置神经渲染与调色（0.2.13）
 
 > [!IMPORTANT]
 > 本项目**不附带也不分发** `nvngx_dlssnr.dll`。用户需自行取得兼容的运行库文件，模组与安装器均会在加载前执行 **SHA-256 精确白名单校验**（同版本号可能对应多个不同构建，请务必以 SHA-256 为准）。
@@ -207,7 +208,7 @@ diva-native-dlss/
 
 ## 游戏内快捷键与配置说明
 
-开发预览版（`0.2.12`）首次安装默认使用「仅面板」模式（`ShortcutMode=0`），可在 `Ctrl+F8` 面板的「快捷键」区域切换为「`Ctrl + 功能键`」或「直接使用功能键」并自定义按键（`F8` 保留给统一面板）。较早版本及不含快捷键字段的旧配置沿用以下默认热键：
+开发预览版（`0.2.13`）首次安装默认使用「仅面板」模式（`ShortcutMode=0`），可在 `Ctrl+F8` 面板（`Ctrl+[` / `Ctrl+]` 切页）的「快捷键」区域切换为「`Ctrl + 功能键`」或「直接使用功能键」并自定义按键（`F8` 保留给统一面板）。较早版本及不含快捷键字段的旧配置沿用以下默认热键：
 
 | 默认按键 | 作用 | 说明 |
 | :---: | :--- | :--- |
@@ -249,9 +250,9 @@ NeuralProfile=0
 
 ## 故障排查与边界说明
 
-本模组仍为**实验性渲染实现**，受限于 D3D11 运行时旁路机制与游戏管线特性，存在以下已知技术边界：
+本模组仍为**实验性渲染实现**，受限于 D3D11 运行时旁路机制与游戏管线特性，存在以下支持范围与已知技术边界：
 
-- **支持范围与已知限制**：主要覆盖匹配显示器分辨率的单采样场景、常见 `TRIANGLELIST` / `TRIANGLESTRIP` 绘制以及有限实例绘制（单次实例上限 64）。间接绘制（Indirect Draw）、使用自定义 Geometry / Hull / Domain Shader 或 Stream Output 的绘制、部分半透明效果、粒子以及切镜头瞬间仍可能出现运动矢量重建缺失或短暂拖影。
+- **支持范围与已知限制**：当前源码 `0.2.13` 除匹配显示器分辨率的单采样场景外，还支持在 **16:10 或超宽屏中居中的 16:9 场景**；渲染器接受与屏幕同宽高比或 16:9 的独立场景纹理（线性尺寸约为可见区域的 2/3 至 2 倍，最低 `640×360`），深度与运动矢量按同一采样点对齐，DLAA 在可见输出分辨率运行，4× MSAA 已通过离屏测试。绘制类型覆盖常见 `TRIANGLELIST` / `TRIANGLESTRIP` 及有限实例绘制（单次实例上限 64）；自定义偏移、间接绘制（Indirect Draw）、特殊 Geometry / Hull / Domain Shader、部分半透明效果/粒子、切镜头瞬间及改变 UI 绘制顺序的模组仍可能不兼容或出现短暂拖影。
 - **渲染特性边界**：模组仅提供**同分辨率 DLAA**，不提供降低内部渲染分辨率的超分档位（如 Quality/Performance）或帧生成（Frame Generation）。DLAA 与内置神经渲染均会带来额外的 GPU 算力与显存开销，不同 PV、分辨率与其他渲染模组的组合需自行验证。
 - **暂停画面保持机制**：当游戏暂停、不再提交 3D 场景绘制时，模组会缓存最近一帧已处理画面并通过 5 点像素比对（`MatchesFrozenScene`）仅保留未变化区域、透传变化的菜单与 UI；当检测到明显场景切换时会自动放弃旧缓存。
 - **排障思路**：
@@ -274,14 +275,20 @@ cmake --build build --config Release
 ```
 
 - [FetchSDK.ps1](FetchSDK.ps1) 从固定的 NVIDIA 官方提交（`374959484e79a640feaba44c93ac8cfb0a03f5b5`）拉取 `nvsdk_ngx*.h`、`nvsdk_ngx_s.lib` 与 `LICENSE.txt` 至 `third_party/ngx/`（不纳入 Git 版本控制），并逐文件校验 **SHA-256**。构建前请仔细阅读 NVIDIA 许可条款。
-- 编译产物位于 `build/Release/DivaNativeDLSS.dll` 与 `build/nr-shim/Release/nvngx.dll`（对应 [CMakeLists.txt](CMakeLists.txt) 中的 `DivaNativeDLSS` 与 `DivaNeuralShim` 目标）。发布包中的 DLL 为已做游戏内实机验证的构建；本地重新构建不保证二进制逐字节一致。
+- 编译产物位于 `build/Release/DivaNativeDLSS.dll` 与 `build/nr-shim/Release/nvngx.dll`（对应 [CMakeLists.txt](CMakeLists.txt) 中的 `DivaNativeDLSS` 与 `DivaNeuralShim` 目标）。本地重新构建不保证二进制逐字节一致。
 
 ### 2. 运行 D3D11 GPU 自动化验证 (`gpu_test.exe`)
 
 CMake 默认同时构建独立验证程序 `build/Release/gpu_test.exe`（源码见 [gpu_test.cpp](gpu_test.cpp)）。在**独立测试目录**（切勿在游戏目录运行，因为测试会直接改写测试目录下的 `settings.ini` 与 `color.ini`）放入 `DivaNativeDLSS.dll`、`settings.ini`（建议将 `ShowStatus=0`）和 `nvngx_dlss.dll`，然后执行：
 
 ```powershell
+# 按键测试需要在测试配置中设 ShortcutMode=1
 .\gpu_test.exe sr-uidepth-pause-keys .\DivaNativeDLSS.dll
+# 内置神经渲染测试还需要兼容的运行库、nr-shim 和 NeuralRendering=1
+.\gpu_test.exe offscreen-nr-inset .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-wide .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-ssaa .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-inset-msaa .\DivaNativeDLSS.dll
 ```
 
 - 该验证需要真实 NVIDIA GPU，覆盖离屏/交换链场景处理、分辨率 `ResizeBuffers` 切换、UI 深度与原始像素保留、暂停状态保持与变化 UI 透传、场景切换清缓存、`WM_KEYDOWN` 短按/长按边缘防抖、以及 `Ctrl+Fn` 热重绑逻辑。
@@ -299,7 +306,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\easy-setup\gui\Build.p
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\easy-setup\panels\Build.ps1 -OutputDirectory .\easy-setup\build\panels -WebViewSdk <path-to-Microsoft.Web.WebView2.nupkg>
 
 # 3) 校验各组件版本与物理包 SHA-256 并组装整合包（Python 3.11+）
-python .\easy-setup\Package.py --render-build .\build --panels .\easy-setup\build\panels --installer ".\easy-setup\Diva Mod Installer.exe" --physics-zip "<path-to-DivaPhysicsTiming-0.1.18.zip>" --output ".\easy-setup\dist\Diva-Mods-Easy-Setup-1.4.0-rc.4.zip"
+python .\easy-setup\Package.py --render-build .\build --panels .\easy-setup\build\panels --installer ".\easy-setup\Diva Mod Installer.exe" --physics-zip "<path-to-DivaPhysicsTiming-0.1.18.zip>" --output ".\easy-setup\dist\Diva-Mods-Easy-Setup-1.4.0-rc.5.zip"
 ```
 
 详情请参阅 [easy-setup/README.md](easy-setup/README.md) 与 [easy-setup/Package.py](easy-setup/Package.py)。
@@ -318,18 +325,18 @@ python .\easy-setup\Package.py --render-build .\build --panels .\easy-setup\buil
 
 ### Overview
 
-**Diva Native DLSS** is an experimental Direct3D 11 rendering mod for **Hatsune Miku: Project DIVA Mega Mix+** (Windows x64 / Steam), paired with a Simplified Chinese WPF + WebView2 installer and shared in-game settings overlay (**Easy Setup 1.4.0-rc.4**).
+**Diva Native DLSS** is an experimental Direct3D 11 rendering mod for **Hatsune Miku: Project DIVA Mega Mix+** (Windows x64 / Steam), paired with a Simplified Chinese WPF + WebView2 installer and shared in-game settings overlay (**Easy Setup 1.4.0-rc.5**).
 
-- **Native-Resolution DLAA (`0.2.12`)**: Runs NVIDIA NGX SuperSampling in full-resolution DLAA mode (`PerfQualityValue = 5`, identical input/output extent; no internal resolution downscaling or frame generation).
+- **Native-Resolution DLAA (`0.2.13`)**: Runs NVIDIA NGX SuperSampling in full-resolution DLAA mode (`PerfQualityValue = 5`, matching visible output extent; supports centered 16:9 scenes on 16:10/ultrawide displays and independent 2/3x–2x scene targets with offscreen-tested 4x MSAA; no internal resolution downscaling or frame generation).
 - **Geometry-Based Motion Reconstruction**: Hooks D3D11 draw calls via MinHook, applies 8-phase Halton sub-pixel viewport jitter, replays supported vertex shaders into D3D11 Stream Output (`CaptureGS`, `D3D11_SO_NO_RASTERIZED_STREAM`), and pairs transformed vertices across frames (`MotionGS` / `MotionPS`) to reconstruct exact camera, model, and skeletal motion vectors without relying on original game TAA or screen-space optical flow.
 - **Pre-UI Commit Boundary (`pass_sprite`)**: Hooks `ID3DUserDefinedAnnotation` and resolves DLAA, optional built-in neural rendering, and SDR 3D scene color grading right before the game's UI/lyrics pass, preserving native pixel crispness for lyrics and HUD elements. During pause, `HeldPS` / `GradeHeldPS` preserves the frozen processed 3D frame while letting changing menus remain native, and discards stale output on scene cuts.
-- **Optional Cross-API Neural Rendering & Unified Control Panel**: Supports user-supplied `nvngx_dlssnr.dll` verified against 5 pinned SHA-256 digests (`310.8.0.0` x3, `310.8.SF.0`, `310.9.16.0`; falls back to DLAA on missing/invalid runtime or evaluation failure) over a private D3D12 device with shared NT-handle textures and fences (`src/neural.cpp`, `third_party/aeon_sr/ngx_shim.cpp`). Press `Ctrl+F8` in-game for the non-activating WebView2 + DirectComposition panel (`Diva Mod Panels 0.1.7`), offering live color grading preview, press-and-hold A/B comparison in paused 3D PVs, NR resolution scale (`100%` / `85%`) & styles, hotkey modes, and integrated `Diva Physics Timing 0.1.18` controls.
+- **Optional Cross-API Neural Rendering & Unified Control Panel**: Supports user-supplied `nvngx_dlssnr.dll` verified against 5 pinned SHA-256 digests (`310.8.0.0` x3, `310.8.SF.0`, `310.9.16.0`; falls back to DLAA on missing/invalid runtime or evaluation failure) over a private D3D12 device with shared NT-handle textures and fences (`src/neural.cpp`, `third_party/aeon_sr/ngx_shim.cpp`). Press `Ctrl+F8` in-game for the non-activating Project DIVA-styled WebView2 + DirectComposition panel (`Diva Mod Panels 0.1.8`, with background pre-warming and `Ctrl+[` / `Ctrl+]` tab switching), offering live color grading preview, press-and-hold A/B comparison in paused 3D PVs, NR resolution scale (`100%` / `85%`) & styles, hotkey modes, scene-capture diagnostics, and integrated `Diva Physics Timing 0.1.18` controls.
 
 ### Quick Installation & Verification
 
-- **Easy Setup `1.4.0-rc.4` (Simplified Chinese GUI)**: Install DivaModLoader via DMM (tested with DMM PR56), exit the game, extract the entire [Easy Setup ZIP](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/easy-setup-v1.4.0-rc.4), and run `Diva Mod Installer.exe` (CLI `easy-setup/Install.cmd` remains available in English). The installer auto-detects Steam libraries, installs selected components, downloads & SHA-256 verifies `nvngx_dlss.dll` (`310.2.1`) from NVIDIA's GitHub repository if missing, validates optional user-supplied `nvngx_dlssnr.dll` by SHA-256, configures DML load priority, and provides a live status check (`检查是否生效`) backed by [RenderingStatus.ps1](easy-setup/RenderingStatus.ps1).
+- **Easy Setup `1.4.0-rc.5` (Simplified Chinese GUI)**: Install DivaModLoader via DMM (tested with DMM PR56), exit the game, extract the entire [Easy Setup ZIP](https://github.com/xureimu-bit/diva-native-dlss/releases), and run `Diva Mod Installer.exe` (CLI `easy-setup/Install.cmd` remains available in English). The installer auto-detects Steam libraries, installs selected components, downloads & SHA-256 verifies `nvngx_dlss.dll` (`310.2.1`) from NVIDIA's GitHub repository if missing, validates optional user-supplied `nvngx_dlssnr.dll` by SHA-256, configures DML load priority, and provides a live status check (`检查是否生效`) backed by [RenderingStatus.ps1](easy-setup/RenderingStatus.ps1).
 - **Standalone DLAA `0.2.4`**: Download `DivaNativeDLSS-0.2.4.zip` from [the v0.2.4 release](https://github.com/xureimu-bit/diva-native-dlss/releases/tag/v0.2.4), extract into the game root (`mods/Diva Native DLSS/DivaNativeDLSS.dll`), and obtain `nvngx_dlss.dll` separately from [NVIDIA/DLSS](https://github.com/NVIDIA/DLSS) next to `DivaMegaMix.exe`.
-- **Shortcuts & Config**: Fresh `0.2.12` installs default to panel-only hotkeys (`ShortcutMode=0`), customizable via `Ctrl+F8`. Legacy configs retain `F4` (DLAA toggle), `F5` (motion vector debug), `F6` (temporal history reset), and `F7` (NR toggle). `settings.ini` and `color.ini` hot-reload every ~500 ms; logs are written to `DivaNativeDLSS.log`.
+- **Shortcuts & Config**: Fresh `0.2.13` installs default to panel-only hotkeys (`ShortcutMode=0`), customizable via `Ctrl+F8`. Legacy configs retain `F4` (DLAA toggle), `F5` (motion vector debug), `F6` (temporal history reset), and `F7` (NR toggle). `settings.ini` and `color.ini` hot-reload every ~500 ms; logs are written to `DivaNativeDLSS.log`.
 
 ### Build & GPU Test Harness
 
@@ -347,9 +354,13 @@ To run the real-GPU D3D11 regression harness (`gpu_test.exe`) in an **isolated t
 
 ```powershell
 .\gpu_test.exe sr-uidepth-pause-keys .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-inset .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-wide .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-ssaa .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-inset-msaa .\DivaNativeDLSS.dll
 ```
 
 ### Scope, Boundaries & Licensing
 
-- **Experimental Scope**: Targets display-sized single-sampled scenes, common `TRIANGLELIST`/`TRIANGLESTRIP` draws, and bounded instanced draws (up to 64 instances). Indirect draws, custom GS/HS/DS/SO shaders, some transparencies/particles, and camera cuts may exhibit missing motion vectors or ghosting.
+- **Experimental Scope**: Targets display-sized single-sampled scenes, centered 16:9 scenes on 16:10/ultrawide displays, independent 2/3x–2x scene targets (min `640x360`, offscreen-tested with 4x MSAA), common `TRIANGLELIST`/`TRIANGLESTRIP` draws, and bounded instanced draws (up to 64 instances). Custom offsets, indirect draws, custom GS/HS/DS/SO shaders, some transparencies/particles, camera cuts, and mods altering UI draw order may still be incompatible or exhibit ghosting.
 - **Licenses**: Project code and documentation are MIT-licensed ([LICENSE](LICENSE)). Third-party components (MinHook, NVIDIA DLSS/NGX SDK, Aeon SR shim, WebView2, and fonts) retain their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [licenses/](licenses/). No game binaries, extracted game shaders, NVIDIA runtimes, or commercial ReShade addons are distributed in this repository.
