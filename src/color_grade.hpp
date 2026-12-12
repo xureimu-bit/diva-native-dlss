@@ -133,10 +133,9 @@ float4 GradeHeldPS(V v) : SV_Target {
 float4 GradeOnlyPS(V v) : SV_Target { return Grade(Source.Load(int3(v.p.xy, 0))); }
 float4 GradeComposePS(V v) : SV_Target {
  int3 p = int3(v.p.xy, 0);
- return lerp(Source.Load(p), Grade(Neural.Load(p)), Mask.Load(p));
+ return Grade(Neural.Load(p));
 }
 float4 GradeComposeScaledPS(V v) : SV_Target {
- int3 p = int3(v.p.xy, 0);
- return lerp(Source.Load(p), Grade(Neural.SampleLevel(LinearClamp, v.uv, 0)), Mask.Load(p));
+ return Grade(Neural.SampleLevel(LinearClamp, v.uv, 0));
 }
 )";

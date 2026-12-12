@@ -12,8 +12,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 SETUP = Path(__file__).resolve().parent
 REPO = SETUP.parent
 PHYSICS_SHA256 = "68233c0f1aec131ddcc8cd2548fe7e92f85798214bd6868e397d47ce1c02d205"
-NATIVE_VERSION = "0.2.12"
-PANELS_VERSION = "0.1.7"
+NATIVE_VERSION = "0.2.13"
+PANELS_VERSION = "0.1.8"
 PHYSICS_VERSION = "0.1.18"
 
 SETUP_FILES = (
@@ -24,10 +24,11 @@ SETUP_FILES = (
 PANEL_FILES = (
     "config.toml", "README.txt", "LICENSE", "Diva Mod Settings.exe", "DivaModPanels.dll",
     "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll", "WebView2-LICENSE.txt",
-    "ui/index.html", "ui/panel.js", "ui/panel.css", "ui/tailwind-f.css", "ui/fonts.css",
+    "ui/index.html", "ui/panel.js", "ui/panel.css", "ui/fonts.css",
+    "ui/fonts/chakra-petch-600.woff2", "ui/fonts/chakra-petch-700.woff2",
     "ui/fonts/font-1.woff2", "ui/fonts/font-2.woff2", "ui/fonts/font-3.woff2", "ui/fonts/font-4.woff2",
-    "licenses/MaterialSymbols-LICENSE.txt", "licenses/jetbrainsmono-OFL.txt",
-    "licenses/notosans-OFL.txt", "licenses/outfit-OFL.txt",
+    "licenses/MaterialSymbols-LICENSE.txt", "licenses/chakrapetch-OFL.txt",
+    "licenses/jetbrainsmono-OFL.txt", "licenses/notosans-OFL.txt", "licenses/outfit-OFL.txt",
 )
 PHYSICS_LICENSES = (
     "ImGui-LICENSE.txt", "LICENSE-MMPlusMods.txt", "LICENSE-ReDIVA.txt",

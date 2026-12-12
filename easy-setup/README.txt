@@ -1,6 +1,6 @@
-Diva Mods 简中整合安装包 1.4.0-rc.4
+Diva Mods 简中整合安装包 1.4.0-rc.5
 适用于 Steam 版 Hatsune Miku: Project DIVA Mega Mix+（Windows x64）
-包含 Diva Native DLSS 0.2.12、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.7。
+包含 Diva Native DLSS 0.2.13、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.8。
 
 安装
 
@@ -25,6 +25,11 @@ Diva Mods 简中整合安装包 1.4.0-rc.4
 调色和物理修正的运行结果。调整后继续播放几秒，再点「重新检查」。
 关闭游戏后也可以查看安装和 DMM 设置。
 
+16:10 和超宽屏可以先保留原分辨率。0.2.13 会识别居中的 16:9 场景，
+处理时避开上下或左右的黑边。若要更新这项修复，请选中 Diva Native DLSS
+并点「开始安装」。只修复面板不会更新渲染插件。已经导入的兼容运行库可以留用。
+若仍未生效，请保留这次播放后的 mods\Diva Native DLSS\DivaNativeDLSS.log。
+
 卸载和重装
 
 1. 完全退出游戏，打开安装器，勾选要卸载的模组，点击「卸载所选」。
@@ -43,7 +48,7 @@ Diva Mods 简中整合安装包 1.4.0-rc.4
 - 选择 DLAA 且游戏目录缺少 nvngx_dlss.dll 时，安装器会从 NVIDIA 官方 GitHub
   下载 310.2.1（约 47 MiB），并核对 SHA-256。也可手动从下方 NVIDIA 链接下载
   Windows x64 的 nvngx_dlss.dll，放在 DivaMegaMix.exe 旁。
-- 安装器支持从已验证的 0.2.4 至 0.2.11 构建升级，保留 settings.ini 和 color.ini。其他已安装版本
+- 安装器支持从已验证的 0.2.4 至 0.2.12 构建升级，保留 settings.ini 和 color.ini。其他已安装版本
   需要先备份并移出。已有普通 DLSS 运行库会继续使用。
 
 可选的内置神经渲染
