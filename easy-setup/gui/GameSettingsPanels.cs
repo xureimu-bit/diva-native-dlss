@@ -35,7 +35,9 @@ internal sealed class GameSettingsPanels : Forms.Form
     private static readonly string[] RuntimeLabels = {
         "等待渲染器初始化", "神经渲染已关闭", "需要开启 DLAA", "缺少神经渲染运行库",
         "神经渲染运行库版本不兼容", "外部神经渲染桥正在运行", "神经渲染失败，已回退至 DLAA",
-        "等待 3D PV 画面", "神经渲染已生效", "调试预览中", "DLAA 处理失败，请检查渲染状态"
+        "等待 3D PV 画面", "神经渲染已生效", "调试预览中", "DLAA 处理失败，请检查渲染状态",
+        "无法对齐画面，请检查渲染比例", "深度格式不受支持", "请关闭主画面 MSAA 后重试",
+        "未匹配到界面绘制前的画面", "画面处理失败，请检查日志", "未捕获到 3D 场景，请播放 3D PV"
     };
     private Point dragOffset;
     private int pageHeight = 680;

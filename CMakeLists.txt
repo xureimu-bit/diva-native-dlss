@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(DivaNativeDLSS VERSION 0.2.12 LANGUAGES C CXX)
+project(DivaNativeDLSS VERSION 0.2.13 LANGUAGES C CXX)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "MSVC on Windows x64 is required")
 endif()

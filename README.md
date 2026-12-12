@@ -65,7 +65,7 @@ HistoryMB=128
 - 在 GPU 的 `pass_sprite` 事件边界提交场景处理，使后续歌词和 UI 绘制继续使用原始像素。0.2.4 包含该提交边界修正。
 - 暂停时尝试保留最近的处理画面，并保留变化的菜单/UI；明显场景变化会放弃旧结果。
 
-这是实验版本。支持范围主要是匹配显示尺寸的单采样场景、常见三角形绘制与有限实例绘制。间接绘制、特殊几何/曲面着色器、部分透明效果、粒子及切镜头仍可能有重建缺失或拖影。不同 PV、分辨率和其他渲染模组组合需要自行验证。DLAA 会增加 GPU 开销。
+当前源码 0.2.13 还支持在 16:10 或超宽屏中居中的 16:9 场景。渲染器接受与屏幕同宽高比或 16:9 的独立场景纹理，线性尺寸约为可见区域的 2/3 至 2 倍，最低为 640×360。深度与运动矢量按同一采样点对齐，DLAA 在可见输出分辨率运行。4× MSAA 已通过离屏测试。自定义偏移、间接绘制、特殊几何着色器和改变 UI 绘制顺序的模组仍可能不兼容。
 
 如果没有效果，检查日志中的 NGX 初始化、DLSS 创建和求值结果。缺少运行库、硬件不支持或求值失败时，不应把可视化轮廓误认为 DLAA 已成功运行。报告问题时请提供游戏版本、GPU/驱动、PV 名称、开关对比与相关日志片段，上传前删掉个人路径。
 
@@ -81,12 +81,18 @@ cmake --build build --config Release
 
 `FetchSDK.ps1` 从固定 NVIDIA 提交下载 SDK 头文件、静态库和许可证，并校验 SHA-256。请阅读 NVIDIA 的许可条款。下载的 SDK 不纳入 Git。
 
-输出为 `build/Release/DivaNativeDLSS.dll`。发布包中的 DLL 是已做游戏内验证的构建；重新构建不保证二进制逐字节一致。
+输出为 `build/Release/DivaNativeDLSS.dll`。重新构建不保证二进制逐字节一致。
 
 同时生成 D3D11 GPU 验证程序 `gpu_test.exe`。在独立测试目录放置 DLL、`settings.ini` 和 `nvngx_dlss.dll`，将 `ShowStatus=0`，然后执行：
 
 ```powershell
+# 按键测试需要在测试配置中设 ShortcutMode=1
 .\gpu_test.exe sr-uidepth-pause-keys .\DivaNativeDLSS.dll
+# 内置神经渲染测试还需要兼容的运行库、nr-shim 和 NeuralRendering=1
+.\gpu_test.exe offscreen-nr-inset .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-wide .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-ssaa .\DivaNativeDLSS.dll
+.\gpu_test.exe offscreen-nr-inset-msaa .\DivaNativeDLSS.dll
 ```
 
 该验证覆盖场景处理、UI 保留、暂停和短按/长按逻辑，需要真实 GPU。它会更改测试目录中的配置，请不要在游戏目录运行。

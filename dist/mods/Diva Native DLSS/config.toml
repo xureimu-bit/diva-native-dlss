@@ -1,6 +1,6 @@
 enabled = true
 name = "Diva Native DLSS"
 description = "Full-resolution DLAA, scene color grading and optional experimental neural rendering."
-version = "0.2.12"
+version = "0.2.13"
 author = "xureimu-bit"
 dll = ["DivaNativeDLSS.dll"]

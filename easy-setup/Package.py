@@ -12,8 +12,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 SETUP = Path(__file__).resolve().parent
 REPO = SETUP.parent
 PHYSICS_SHA256 = "68233c0f1aec131ddcc8cd2548fe7e92f85798214bd6868e397d47ce1c02d205"
-NATIVE_VERSION = "0.2.12"
-PANELS_VERSION = "0.1.7"
+NATIVE_VERSION = "0.2.13"
+PANELS_VERSION = "0.1.8"
 PHYSICS_VERSION = "0.1.18"
 
 SETUP_FILES = (

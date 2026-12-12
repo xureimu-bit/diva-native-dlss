@@ -1,10 +1,10 @@
-# Diva Mods 1.4.0-rc.4
+# Diva Mods 1.4.0-rc.5
 
-内置神经渲染新增三份经过验证的运行库，包括 Magpie／Community 310.8.0.0、RenoDX 310.8.0.0 和 033 Vulkan 310.8.SF.0。安装器现在按 SHA-256 识别五份文件。选中文件校验失败时，可在安装详情查看所选文件的校验值。 [兼容文件校验表](README.txt)
+修复部分 16:10 屏幕和超宽屏上，播放 3D PV 时 DLAA 和神经渲染始终没有画面的问题。可以先保留原分辨率。渲染器会将深度和运动信息对齐到可见区域，支持居中的 16:9 画面和部分不同内部渲染尺寸。安装器和面板增加了场景捕获诊断。
 
 适用于 Windows x64 上的 Steam 版《初音未来 Project DIVA Mega Mix+》。使用 DMM PR56 和 DivaModLoader。
 
-整合包包含 Diva Native DLSS 0.2.12、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.7。安装器可以按需勾选渲染、物理，并自动安装统一面板。
+整合包包含 Diva Native DLSS 0.2.13、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.8。已有用户勾选 **Diva Native DLSS** 并点「开始安装」即可更新。兼容的神经渲染运行库可以留用。只修复面板不会更新渲染器。
 
 ## 安装和升级
 
@@ -22,6 +22,6 @@
 
 ## 测试范围
 
-新增运行库在 RTX 4070 Ti（610.47）上通过离屏出帧、风格和分辨率切换、暂停画面以及 NR 释放测试。相同环境下，标为 NVIDIA-Original 的 310.8.0.0 文件在创建 NR 功能时返回 `BAD00001`。游戏内 PV 和完整退出仍待回归。
+在 RTX 4070 Ti（610.47）上进行了离屏测试，包括 16:10 上下黑边、超宽屏左右黑边、超采样和 4× MSAA。不同插件可能改变最终画面的绘制顺序，实机组合仍需验证。出现问题时请提供屏幕和游戏分辨率、PV 名称以及 `DivaNativeDLSS.log`，分享前可删去个人路径。
 
 详细参数、卸载和修复步骤见 [README.txt](README.txt)。项目代码采用 MIT，第三方许可证见 `licenses`。Codex 参与了开发和验证。

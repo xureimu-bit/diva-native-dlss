@@ -44,7 +44,7 @@ internal sealed class RenderingStatusDialog : Window
     private void AddRow(string label, string value)
     {
         var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(142) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(new TextBlock { Text = label, Foreground = ink, FontWeight = FontWeights.SemiBold });
         var text = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
@@ -136,8 +136,17 @@ internal sealed class RenderingStatusDialog : Window
         }
 
         if (status.Text("Dlaa") == "extent_mismatch")
-            return "游戏 3D 画面为 " + status.Text("SceneExtent") + "，窗口为 " + status.Text("ScreenExtent") +
-                   "。DLAA 需要两者相同：请把游戏分辨率设为与窗口一致，关闭超采样或其他修改渲染分辨率的模组，再重启游戏。";
+            return "旧版插件记录到 " + status.Text("SceneExtent") + " 的绘制区域，窗口为 " + status.Text("ScreenExtent") +
+                   "。请退出游戏，勾选 Diva Native DLSS 更新渲染插件后重试。";
+        switch (status.Text("Dlaa"))
+        {
+            case "capture_11": return "请把游戏渲染比例调回 100%，关闭自定义裁切，重启后播放 3D PV 再检查。";
+            case "capture_12": return "请暂时关闭修改深度缓冲的画面插件，再启动游戏检查。";
+            case "capture_13": return "请先关闭主画面 MSAA，再重启游戏检查。";
+            case "capture_14": return "未找到匹配的字幕绘制前画面。请先关闭修改画面输出的插件，重启后播放 3D PV。";
+            case "capture_15": return "请把游戏目录下 mods/Diva Native DLSS/DivaNativeDLSS.log 发给作者排查。";
+            case "capture_16": return "请先播放带有 3D 角色的 PV。若仍无画面，请提供 mods/Diva Native DLSS/DivaNativeDLSS.log。";
+        }
         if (status.Text("Dlaa") == "failed") return "本次 DLAA 未能输出画面。可把模组目录中的 DivaNativeDLSS.log 发给作者排查。";
         if (status.Text("Neural") == "failed") return "神经渲染失败后会回退到 DLAA。日志记录 " + status.Text("Failure");
         if (status.Text("Dlaa") == "motion_debug") return "在游戏中按 F5 退出运动矢量预览，再播放 3D PV 后重新检查。";
@@ -163,7 +172,13 @@ internal sealed class RenderingStatusDialog : Window
             case "motion_debug": return "正在显示运动矢量";
             case "diagnostic": return "当前为诊断模式";
             case "failed": return "本次运行失败";
-            case "extent_mismatch": return "游戏画面尺寸与窗口不一致";
+            case "extent_mismatch": return "旧版插件可能跳过了不同尺寸的画面";
+            case "capture_11": return "无法对齐场景和窗口";
+            case "capture_12": return "深度格式不受支持";
+            case "capture_13": return "多重采样模式不受支持";
+            case "capture_14": return "无法匹配界面绘制前的画面";
+            case "capture_15": return "画面处理失败";
+            case "capture_16": return "未捕获到 3D 场景";
             case "pending": return "尚未读到成功画面";
             case "unsupported": return key == "Color" ? "此版本暂未支持调色" : "该版本未内置神经渲染";
             case "missing_runtime": return "尚未导入运行库";
