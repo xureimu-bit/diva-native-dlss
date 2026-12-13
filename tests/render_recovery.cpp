@@ -277,6 +277,22 @@ bool previewHistory() {
     return calls.evaluate==before+2&&calls.reset==0&&!s.renderer.neural.lastReset;
 }
 
+bool previewDuringRecovery() {
+    Simulation s;
+    s.frame();
+    s.renderer.copyDepthOk=false;
+    s.frame(VK_F4+1);
+    s.renderer.copyDepthOk=true;
+    const int before=calls.evaluate;
+    s.frame();
+    if(s.jitter||calls.evaluate!=before)return false;
+    s.frame(VK_F4+1);
+    s.frame();
+    if(s.jitter||calls.evaluate!=before+1||calls.reset!=1||!s.renderer.neural.lastReset)return false;
+    s.frame();
+    return s.jitter&&calls.reset==0;
+}
+
 bool heldStatus(bool useNr) {
     Simulation s;
     s.renderer.neural.available=useNr;
@@ -306,6 +322,7 @@ int main() {
     check("rejected UI target and recovery",outputRecovery(true));
     check("failed depth copy and recovery",outputRecovery(false));
     check("motion preview resets both histories",previewHistory());
+    check("motion preview during suspended jitter",previewDuringRecovery());
     check("paused NR status",heldStatus(true));
     check("paused DLAA-only status",heldStatus(false));
     return failures?1:0;
