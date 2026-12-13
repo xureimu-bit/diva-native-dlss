@@ -246,6 +246,7 @@ int main(int argc,char** argv){
         hr=swap->Present(0,0);Sleep(testScale||testColor||testStyle?16:100);if(FAILED(hr)){printf("present=%08X\n",hr);return 4;}
     }
     if(testPause){
+        const bool heldNr=testNr&&panel.Ready()&&panel.Status()==8;
         unsigned char expected[4]{};UINT sampleX=testWidth*65/100,sampleY=testHeight/2;
         c->CopyResource(stage.Get(),back.Get());D3D11_MAPPED_SUBRESOURCE map{};c->Map(stage.Get(),0,D3D11_MAP_READ,0,&map);
         memcpy(expected,expectedNative,4);c->Unmap(stage.Get(),0);
@@ -275,6 +276,7 @@ int main(int argc,char** argv){
             auto ui=static_cast<unsigned char*>(map.pData)+20*map.RowPitch+20*4;good&=ui[0]==0&&ui[1]==255&&ui[2]==0;
             printf("paused frame=%d pixel=%u,%u,%u,%u new UI=%u,%u,%u\n",paused,p[0],p[1],p[2],p[3],ui[0],ui[1],ui[2]);c->Unmap(stage.Get(),0);
             if(!good){printf("FAIL pause retention / changed UI\n");return 13;}
+            if(heldNr&&panel.Status()!=8){printf("FAIL held NR frame lost active status: %ld\n",panel.Status());return 42;}
             swap->Present(0,0);
         }
         float blue[]={0,0,1,1};c->ClearRenderTargetView(rtv.Get(),blue);if(sceneColor)c->CopyResource(back.Get(),scene);onFrame(swap.Get());c->CopyResource(stage.Get(),back.Get());c->Map(stage.Get(),0,D3D11_MAP_READ,0,&map);
