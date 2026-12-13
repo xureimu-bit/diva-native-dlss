@@ -84,6 +84,7 @@ class Renderer {
     uint64_t frame=0;
     UINT nativeDraws=0,historyDraws=0,uiDraws=0,overlayDepth=0;
     bool resolvedBeforeUI=false,framePublished=false,frameHeld=false;
+    bool jitterSuspended=false;
     uint64_t dlssFrames=0;
     UINT totalDraws=0,jitteredDraws=0;unsigned int viewportDiagnostics=0;bool traceOnly=false,captureOnly=false;
     int configuredFlags=-1;
@@ -475,7 +476,9 @@ public:
         drawLayout=candidate;
         drawReady=true;
         colorScene=true;
-        if(!enabled||captureOnly)return;
+        // Keep capture alive while probing for a usable target, but leave the game's
+        // viewport untouched until a real DLAA frame can be published again.
+        if(!enabled||captureOnly||jitterSuspended)return;
         UINT phase=UINT(frame%8)+1;jitterX=Halton(phase,2)-.5f;jitterY=Halton(phase,3)-.5f;
         restore.c=c;restore.viewport=vp;
         vp.TopLeftX+=jitterX*vp.Width/candidate.display.w;
@@ -747,7 +750,12 @@ public:
                             if(grade)RecordColorFrame();
                             frameNr=usedNeural;
                             CacheScene(back,bd,backCopy.srv.Get(),debug?nullptr:filtered,beforeUi,usedNeural,r);
-                            published=true;reset=false;if(!debug&&++dlssFrames==1)ShowToast();
+                            published=true;
+                            if(!debug){
+                                reset=false;
+                                jitterSuspended=false;
+                                if(++dlssFrames==1)ShowToast();
+                            }
                         }
                         if(usedNeural)neural.EndProfile(context.Get(),backRT!=nullptr);
                     }
@@ -789,8 +797,21 @@ public:
         if(!initialized||failed)return;
         UINT keys=pendingKeys.exchange(0);
         if(!windowKeyEvents)keys|=PollPanelHotkeys(previousKeys);
-        if(keys&1){enabled=!enabled;reset=true;history.clear();historyBytes=0;cachedDisplayValid=false;PersistSetting(L"Enable",enabled);configuredFlags=(configuredFlags&~1)|(enabled?1:0);ShowToast();Log("DLSS toggle=%d",enabled);}
-        if(keys&2){debug=!debug;cachedDisplayValid=false;PersistSetting(L"DebugMotion",debug);configuredFlags=(configuredFlags&~2)|(debug?2:0);ShowToast();Log("motion debug=%d",debug);}
+        if(keys&1){
+            enabled=!enabled;
+            if(enabled)dlss.RetryFailedAttempt();
+            reset=true;history.clear();historyBytes=0;cachedDisplayValid=false;
+            PersistSetting(L"Enable",enabled);configuredFlags=(configuredFlags&~1)|(enabled?1:0);
+            ShowToast();Log("DLSS toggle=%d",enabled);
+        }
+        if(keys&2){
+            debug=!debug;
+            // Motion preview bypasses both temporal passes, so the next real
+            // evaluation must not blend against the scene before the preview.
+            reset=true;neural.ResetHistory();cachedDisplayValid=false;
+            PersistSetting(L"DebugMotion",debug);configuredFlags=(configuredFlags&~2)|(debug?2:0);
+            ShowToast();Log("motion debug=%d",debug);
+        }
         if(keys&4){history.clear();historyBytes=0;reset=true;Log("temporal history reset");}
         if(keys&8){reportedNr=false;neuralEnabled=!neuralEnabled;neural.ResetHistory();cachedDisplayValid=false;PersistSetting(L"NeuralRendering",neuralEnabled);ShowToast();Log("NR requested=%d",neuralEnabled);}
         if(!resolvedBeforeUI&&!uiDraws){
@@ -803,7 +824,12 @@ public:
         }
         bool published=framePublished,held=frameHeld;
         if(colorScene && !published && !ColorReady() && !previewActive)cachedDisplayValid=false;
-        lastNr=published&&frameNr;previousColor=frameColor;frameNr=frameColor=false;
+        if(!published&&jitteredDraws){
+            // A rejected pre-UI target or failed resolve left raw jitter visible.
+            // Do not process the HUD at Present to compensate for a missed pass.
+            jitterSuspended=true;reset=true;neural.ResetHistory();
+        }
+        lastNr=(published||held)&&frameNr;previousColor=frameColor;frameNr=frameColor=false;
         if(published||held||!enabled||debug||traceOnly||captureOnly){
             if(published&&!debug&&enabled&&(!reportedActive||(lastNr&&!reportedNr))){
                 Log("scene capture active extent=%ux%u nr=%d",width,height,lastNr);reportedActive=true;reportedNr=lastNr;

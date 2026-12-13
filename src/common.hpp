@@ -63,6 +63,8 @@ public:
         if(lastResult!=1){Log("DLSS evaluate=%08X; output bypassed",lastResult);ReleaseFeature();return false;}return true;
     }
     void ReleaseFeature(){if(handle){Log("releasing DLSS feature");NVSDK_NGX_D3D11_ReleaseFeature(handle);Log("DLSS feature released");}handle=nullptr;}
+    // Re-arm after a deliberate enable, never once per frame. Keep a healthy feature.
+    void RetryFailedAttempt(){if(!handle)attempted=false;}
     void Resize(){ReleaseFeature();attempted=false;}
     void Shutdown(ID3D11Device* device){
         ReleaseFeature();if(params){NVSDK_NGX_D3D11_DestroyParameters(params);params=nullptr;}
