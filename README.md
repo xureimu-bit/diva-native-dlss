@@ -313,6 +313,10 @@ python .\easy-setup\Package.py --render-build .\build --panels .\easy-setup\buil
 
 ---
 
+## 致谢
+
+感谢 [OpenAI Codex](https://openai.com/codex/) 和 [Google Antigravity（反重力）](https://antigravity.google/) 在本项目开发中提供的 AI 编程辅助。
+
 ## 许可与第三方声明
 
 - **本项目自有代码与文档**：采用 [MIT 许可证](LICENSE)。
@@ -363,4 +367,5 @@ To run the real-GPU D3D11 regression harness (`gpu_test.exe`) in an **isolated t
 ### Scope, Boundaries & Licensing
 
 - **Experimental Scope**: Targets display-sized single-sampled scenes, centered 16:9 scenes on 16:10/ultrawide displays, independent 2/3x–2x scene targets (min `640x360`, offscreen-tested with 4x MSAA), common `TRIANGLELIST`/`TRIANGLESTRIP` draws, and bounded instanced draws (up to 64 instances). Custom offsets, indirect draws, custom GS/HS/DS/SO shaders, some transparencies/particles, camera cuts, and mods altering UI draw order may still be incompatible or exhibit ghosting.
+- **Acknowledgments**: This project was developed with assistance from [OpenAI Codex](https://openai.com/codex/) and [Google Antigravity](https://antigravity.google/).
 - **Licenses**: Project code and documentation are MIT-licensed ([LICENSE](LICENSE)). Third-party components (MinHook, NVIDIA DLSS/NGX SDK, Aeon SR shim, WebView2, and fonts) retain their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [licenses/](licenses/). No game binaries, extracted game shaders, NVIDIA runtimes, or commercial ReShade addons are distributed in this repository.
