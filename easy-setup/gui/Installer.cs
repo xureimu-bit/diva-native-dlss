@@ -21,7 +21,7 @@ using Path = System.Windows.Shapes.Path;
 [assembly: AssemblyDescription("简体中文模组安装器，适用于 Steam 版 Project DIVA Mega Mix+")]
 [assembly: AssemblyVersion("1.4.0.0")]
 [assembly: AssemblyFileVersion("1.4.0.5")]
-[assembly: AssemblyInformationalVersion("1.4.0-rc.5")]
+[assembly: AssemblyInformationalVersion("1.4.0-rc.5.1")]
 
 internal sealed class SetupEvent
 {

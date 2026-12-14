@@ -1,6 +1,8 @@
-Diva Mods 简中整合安装包 1.4.0-rc.5
+Diva Mods 简中整合安装包 1.4.0-rc.5.1
 适用于 Steam 版 Hatsune Miku: Project DIVA Mega Mix+（Windows x64）
-包含 Diva Native DLSS 0.2.13、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.8。
+包含 Diva Native DLSS 0.2.13 修订版、Diva Physics Timing 0.1.18 修订版和 Diva Mod Panels 0.1.8。
+从 rc.5 升级请勾选两个模组，再点「开始安装」。只修复面板不会更新模组。
+若 ReShade 使用自定义插件目录，请将 payload\DivaPhysicsControls.addon64 同步更新到该目录。
 
 安装
 
@@ -122,7 +124,7 @@ Choose 「重新安装」 and then 「开始安装」 to reinstall with default 
 来源与许可
 
 https://github.com/xureimu-bit/diva-native-dlss
-https://github.com/xureimu-bit/diva-physics-timing/tree/v0.1.18
+https://github.com/xureimu-bit/diva-physics-timing/tree/v0.1.18.1
 https://github.com/blueskythlikesclouds/DivaModLoader/releases
 https://github.com/NVIDIA/DLSS/releases/tag/v310.2.1
 

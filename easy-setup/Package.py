@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 SETUP = Path(__file__).resolve().parent
 REPO = SETUP.parent
-PHYSICS_SHA256 = "68233c0f1aec131ddcc8cd2548fe7e92f85798214bd6868e397d47ce1c02d205"
+PHYSICS_SHA256 = "be8991d8a9d7a894750b2cae34471af9c538e303f7917d5131dc492e2554ad04"
 NATIVE_VERSION = "0.2.13"
 PANELS_VERSION = "0.1.8"
 PHYSICS_VERSION = "0.1.18"
@@ -43,7 +43,7 @@ def require_version(config: bytes, version: str, component: str) -> None:
 
 def add_physics(files: dict[str, bytes], release: Path) -> None:
     if hashlib.sha256(release.read_bytes()).hexdigest() != PHYSICS_SHA256:
-        raise ValueError(f"Expected the published Diva Physics Timing {PHYSICS_VERSION} ZIP")
+        raise ValueError(f"Expected the published DivaPhysicsTiming-0.1.18.1.zip")
     module = "mods/Diva Physics Timing/"
     with ZipFile(release) as bundle:
         for name in ("DivaPhysicsControls.addon64", module + "DivaPhysicsTiming.dll", module + "config.toml"):
@@ -118,7 +118,7 @@ def main() -> None:
     parser.add_argument("--render-build", type=Path, required=True, help="CMake build folder")
     parser.add_argument("--panels", type=Path, required=True, help="output from panels/Build.ps1")
     parser.add_argument("--installer", type=Path, required=True, help="output from gui/Build.ps1")
-    parser.add_argument("--physics-zip", type=Path, required=True, help="published physics 0.1.18 ZIP")
+    parser.add_argument("--physics-zip", type=Path, required=True, help="published physics 0.1.18.1 ZIP")
     parser.add_argument("--output", type=Path, required=True, help="destination ZIP")
     args = parser.parse_args()
     if args.output.suffix.lower() != ".zip":

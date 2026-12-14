@@ -1,27 +1,25 @@
-# Diva Mods 1.4.0-rc.5
+## Diva Mods 1.4.0-rc.5.1
 
-修复部分 16:10 屏幕和超宽屏上，播放 3D PV 时 DLAA 和神经渲染始终没有画面的问题。可以先保留原分辨率。渲染器会将深度和运动信息对齐到可见区域，支持居中的 16:9 画面和部分不同内部渲染尺寸。安装器和面板增加了场景捕获诊断。
+修复切换运动矢量预览后可能残留的拖影、暂停时神经渲染状态误报，以及 ReShade 物理面板保存时覆盖外部修改的问题。
 
-适用于 Windows x64 上的 Steam 版《初音未来 Project DIVA Mega Mix+》。使用 DMM PR56 和 DivaModLoader。
+### 下载与升级
 
-整合包包含 Diva Native DLSS 0.2.13、Diva Physics Timing 0.1.18 和 Diva Mod Panels 0.1.8。已有用户勾选 **Diva Native DLSS** 并点「开始安装」即可更新。兼容的神经渲染运行库可以留用。只修复面板不会更新渲染器。
+**大多数玩家下载 Diva-Mods-Easy-Setup-1.4.0-rc.5.1.zip 即可。** 适用于 Steam 版《初音未来 Project DIVA Mega Mix+》和 Windows x64。已使用 DMM PR56 与 DivaModLoader 测试。
 
-## 安装和升级
+1. 在 DMM 安装 DivaModLoader，完全退出游戏，解压整个 ZIP。
+2. 打开 `Diva Mod Installer.exe`，确认目录，勾选 **Diva Native DLSS** 和 **Diva Physics Timing**，点击「开始安装」。只点「安装／修复面板」不会更新这两个模组。
+3. 从 DMM 启动游戏。窗口或无边框模式下按 **Ctrl+F8** 打开统一面板，需要 Microsoft Edge WebView2 Runtime。若使用 ReShade 自定义插件目录，请将 `payload/DivaPhysicsControls.addon64` 同步更新到该目录。
 
-1. 通过 DMM 安装 DivaModLoader，退出游戏，完整解压 ZIP。
-2. 打开 **Diva Mod Installer.exe**。确认目录，勾选所需模组。如需内置神经渲染，在右侧导入自己准备的兼容 `nvngx_dlssnr.dll`，再点「开始安装」。升级保留原有调色、渲染和物理配置。
-3. 从 DMM 启动游戏。在窗口或无边框模式按 **Ctrl+F8**，从顶部切换神经渲染、物理设置和调色。面板使用 Microsoft Edge WebView2 Runtime。
+从 rc.5 更新会保留原有渲染、调色和物理设置。全新安装默认开启 30 Hz 服装修正，头发使用游戏原生物理。DLAA 需要 NVIDIA RTX 显卡。可选神经渲染需要自行提供兼容的 `nvngx_dlssnr.dll`，已有的兼容文件可以留用。
 
-安装后可以播放一段 3D PV，然后在安装器点「检查是否生效」。这里会列出各组件的安装、加载和处理状态。
+**手动安装**可选 `DivaNativeDLSS-0.2.13.1.zip` 或[物理独立包](https://github.com/xureimu-bit/diva-physics-timing/releases/tag/v0.1.18.1)。使用整合包后无需再装独立包。模组内部版本号仍为 0.2.13 和 0.1.18，统一面板为 0.1.8。本次修订可按压缩包名和 SHA-256 区分。
 
-## 新装后的设置
+### 改动
 
-- **渲染**会使用原生分辨率 DLAA，需要 NVIDIA RTX 显卡。调色可在关闭 DLAA 后独立使用，适用于 SDR 3D 场景。「按住看调色前」可在同一暂停镜头对比。
-- **物理**采用 30 Hz 服装修正，头发沿用游戏物理。两组可以分别调整。快速横向移动时，头发修正仍可能颤动。
-- **内置神经渲染**是实验选项。勾选 Diva Native DLSS 后，选入自己准备的兼容 `nvngx_dlssnr.dll`。文件校验值见 [README.txt](README.txt)。进入 3D PV 后，面板会显示实际是否生效。
+- [DLSS PR #3](https://github.com/xureimu-bit/diva-native-dlss/pull/3) 在退出运动矢量预览时重置 DLAA 与神经渲染的历史画面。处理失败时暂停视口抖动，恢复出图后再启用。初始化失败后可以关掉再打开 DLAA 重试。
+- 已在正常工作的神经渲染，暂停保留画面时会继续显示生效。若在暂停中切换预览，可能暂时显示等待，恢复播放后会重新处理。
+- [Physics Timing PR #3](https://github.com/xureimu-bit/diva-physics-timing/pull/3) 让 ReShade 只保存面板中编辑过的项目，同时修正旧配置显示、深层物理链频率和诊断采样。部分发型横移时仍可能颤动。
 
-## 测试范围
+Windows x64 的 10 项渲染恢复测试、14 项物理测试、18 项 GPU 离屏测试均通过。在 RTX 4070 Ti 上实测了运动预览切换、暂停状态和 ReShade 按项保存。
 
-在 RTX 4070 Ti（610.47）上进行了离屏测试，包括 16:10 上下黑边、超宽屏左右黑边、超采样和 4× MSAA。不同插件可能改变最终画面的绘制顺序，实机组合仍需验证。出现问题时请提供屏幕和游戏分辨率、PV 名称以及 `DivaNativeDLSS.log`，分享前可删去个人路径。
-
-详细参数、卸载和修复步骤见 [README.txt](README.txt)。项目代码采用 MIT，第三方许可证见 `licenses`。Codex 参与了开发和验证。
+[安装说明与运行库校验值](https://github.com/xureimu-bit/diva-native-dlss/blob/easy-setup-v1.4.0-rc.5.1/easy-setup/README.txt) · 项目代码采用 MIT，第三方许可随包提供。Codex 参与了开发和验证。
