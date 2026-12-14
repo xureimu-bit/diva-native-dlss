@@ -9,6 +9,7 @@ param(
     [switch] $CheckNeuralRuntime,
     [switch] $SkipInvalidNeuralRuntime,
     [switch] $SkipControls,
+    [switch] $RepairPanels,
     [switch] $Inspect,
     [switch] $GuiOutput
 )
@@ -137,10 +138,10 @@ public static class DivaSetupProcessQuery
     foreach ($process in $processes) {
         $startUtc = [datetime]::MinValue
         $path = [DivaSetupProcessQuery]::Read($process.Id, [ref]$startUtc)
-        if ($path -eq $exe) { return @{ State = 'running'; StartUtc = $startUtc } }
+        if ($path -eq $exe) { return @{ State = 'running'; StartUtc = $startUtc; GamePid = $process.Id } }
         if ($path -eq '') { continue }
         $actualPath = if ($path) { [DivaSetupProcessQuery]::Resolve($path) } else { $null }
-        if ($actualPath -and $actualPath -eq $actualExe) { return @{ State = 'running'; StartUtc = $startUtc } }
+        if ($actualPath -and $actualPath -eq $actualExe) { return @{ State = 'running'; StartUtc = $startUtc; GamePid = $process.Id } }
         if (!$actualPath -or !$actualExe) { $unknown = $true }
     }
     return @{ State = if ($unknown) { 'inaccessible' } else { 'not_running' } }
@@ -282,17 +283,12 @@ function Add-Payload([string] $Relative, [switch] $KeepExisting, [string[]] $Rep
     })
 }
 
-function Add-LoaderPriority([string[]] $Names) {
-    Assert-PlainTarget 'config.toml'
-    if (!(Test-Path -LiteralPath $loaderConfig -PathType Leaf)) { return }
-    $hash = Get-Sha256 $loaderConfig
-    $text = [IO.File]::ReadAllText($loaderConfig)
+function Get-LoaderPriority([string] $Text) {
     # DML auto-discovers enabled mods when there is no explicit priority list.
-    $assignment = [regex]::Match($text, '(?m)^[ \t]*priority[ \t]*=[ \t]*')
+    $root = Get-TomlRoot $Text
+    $assignment = [regex]::Match($root, '(?m)^[ \t]*priority[ \t]*=[ \t]*')
     if (!$assignment.Success) { return }
-    $table = [regex]::Match($text, '(?m)^[ \t]*\[{1,2}[^\r\n]*\][ \t]*(?:#.*)?$')
-    if ($table.Success -and $assignment.Index -gt $table.Index) { return }
-    $array = [regex]::Match($text.Substring($assignment.Index + $assignment.Length),
+    $array = [regex]::Match($root.Substring($assignment.Index + $assignment.Length),
         '^\[(?<items>(?:"(?:\\[^\r\n]|[^"\\\r\n])*"|''[^''\r\n]*''|#[^\r\n]*|[\s,])*)\]')
     if (!$array.Success) { Stop-Setup 'invalid_priority' 'Could not read the DML priority array. Check config.toml in the game directory.' $loaderConfig }
     $items = $array.Groups['items'].Value
@@ -309,10 +305,21 @@ function Add-LoaderPriority([string[]] $Names) {
         }
     }
     $loaded = @($tokens | Where-Object { $_.Groups['name'].Success } | ForEach-Object { $_.Value.Substring(1, $_.Length - 2) })
-    $extra = @($Names | Where-Object { $_ -notin $loaded })
+    return @{ Names = $loaded; Tokens = $tokens; Start = $assignment.Index + $assignment.Length + 1 }
+}
+
+function Add-LoaderPriority([string[]] $Names) {
+    Assert-PlainTarget 'config.toml'
+    if (!(Test-Path -LiteralPath $loaderConfig -PathType Leaf)) { return }
+    $hash = Get-Sha256 $loaderConfig
+    $text = [IO.File]::ReadAllText($loaderConfig)
+    $priority = Get-LoaderPriority $text
+    if (!$priority) { return }
+    $tokens = $priority.Tokens
+    $extra = @($Names | Where-Object { $_ -notin $priority.Names })
     if (!$extra.Count) { return }
     $extraText = ($extra | ForEach-Object { '"' + $_ + '"' }) -join ', '
-    $arrayStart = $assignment.Index + $assignment.Length + 1
+    $arrayStart = $priority.Start
     if (!$tokens.Count) {
         $updated = $text.Insert($arrayStart, $extraText)
     } else {
@@ -327,11 +334,23 @@ function Add-LoaderPriority([string[]] $Names) {
     })
 }
 
+function Get-BinaryState([string] $Folder, [string] $Relative, [string[]] $Previous) {
+    if (!$Folder) { return 'absent' }
+    $target = Join-Path $Folder $Relative
+    if (![IO.File]::Exists($target)) { return 'absent' }
+    try {
+        $installedHash = Get-Sha256 $target
+        if ($installedHash -eq (Get-Sha256 (Join-Path $PSScriptRoot "payload\$Relative"))) { return 'same' }
+        if ($installedHash -in $Previous) { return 'upgrade' }
+    } catch { return 'unknown' }
+    return 'unknown'
+}
+
 function Test-ModEnabled([string] $Relative) {
     Assert-PlainTarget (Join-Path $Relative 'config.toml')
     $manifest = Join-Path $game (Join-Path $Relative 'config.toml')
     return !(Test-Path -LiteralPath $manifest -PathType Leaf) -or
-        [IO.File]::ReadAllText($manifest) -notmatch '(?m)^[ \t]*enabled[ \t]*=[ \t]*false\b'
+        (Get-EnabledSetting ([IO.File]::ReadAllText($manifest))) -ne 'false'
 }
 
 $script:additions = [Collections.Generic.List[object]]::new()
@@ -397,6 +416,10 @@ $componentPaths = @(
 )
 
 try {
+    if ($RepairPanels -and ($Components -ne 'Panels' -or $Uninstall -or $CheckStatus -or $Inspect -or $CheckNeuralRuntime)) {
+        Stop-Setup 'bad_repair' 'RepairPanels requires a panel-only installation.'
+    }
+    . (Join-Path $PSScriptRoot 'RenderingStatus.ps1')
     if ($CheckNeuralRuntime) {
         $selection = Get-NeuralRuntime $NeuralRuntimePath
         $selection.SupportedRuntimes = ($nrRuntimes.GetEnumerator() | ForEach-Object {
@@ -407,7 +430,6 @@ try {
     }
     if ($CheckStatus) {
         if (!(Test-GameFolder $GamePath)) { Stop-Setup 'invalid_game' 'This folder does not contain DivaMegaMix.exe.' $GamePath }
-        . (Join-Path $PSScriptRoot 'RenderingStatus.ps1')
         Write-GuiEvent 'status' (Get-RenderingStatus (Get-Item -LiteralPath $GamePath).FullName)
         exit 0
     }
@@ -420,7 +442,11 @@ try {
         if ($valid) { $GamePath = (Get-Item -LiteralPath $GamePath).FullName }
         $nrFile = if ($valid) { Join-Path $GamePath $nrRelative }
         $nr = Get-NeuralRuntime $nrFile
+        $folder = if ($valid) { $GamePath } else { '' }
         Write-GuiEvent 'inspection' @{
+            DlaaBinary = Get-BinaryState $folder 'mods\Diva Native DLSS\DivaNativeDLSS.dll' $oldDlaaHash
+            PhysicsBinary = Get-BinaryState $folder 'mods\Diva Physics Timing\DivaPhysicsTiming.dll' @($oldPhysicsHash)
+            PanelBinary = Get-BinaryState $folder 'mods\Diva Mod Panels\Diva Mod Settings.exe' $previousPanels['Diva Mod Settings.exe']
             Installations = $installations
             GamePath = $GamePath
             Valid = [bool] $valid
@@ -479,7 +505,7 @@ try {
             }
             Stop-Setup 'custom_mods' 'This installation uses a custom mod folder. Install the files under payload\mods to your configured mod folder manually.' $Matches[1]
         }
-        if ($loaderSettings -match '(?m)^\s*enabled\s*=\s*false\b') {
+        if ((Get-EnabledSetting $loaderSettings) -eq 'false') {
             Write-Warning 'The loader is disabled in the game config. Enable it before launching.'
             Write-GuiEvent 'loader_disabled' $null
         }
@@ -559,23 +585,38 @@ try {
         }
     }
 
-    $panelPayload = Join-Path $PSScriptRoot (Join-Path 'payload' $panelsRelative)
-    foreach ($required in @('config.toml', 'DivaModPanels.dll', 'Diva Mod Settings.exe', 'WebView2Loader.dll',
-                            'Microsoft.Web.WebView2.Core.dll', 'ui\index.html',
-                            'ui\panel.css', 'ui\panel.js', 'ui\fonts.css')) {
-        if (!(Test-Path -LiteralPath (Join-Path $panelPayload $required) -PathType Leaf)) {
-            Stop-Setup 'missing_payload' "Missing panel file: $required. Extract the entire ZIP first." $panelsRelative
+    $panelFiles = Get-PanelManifest
+    $panelConfig = Join-Path $game (Join-Path $panelsRelative 'config.toml')
+    $panelDisabled = $false
+    foreach ($name in $panelFiles.Keys) {
+        $relative = Join-Path $panelsRelative $name
+        Assert-PlainTarget $relative
+        $sourceFile = Join-Path $PSScriptRoot (Join-Path 'payload' $relative)
+        if (![IO.File]::Exists($sourceFile) -or (Get-Sha256 $sourceFile) -ne $panelFiles[$name]) {
+            Stop-Setup 'missing_payload' "Missing or damaged panel file: $name. Extract the entire ZIP first." $relative
         }
-    }
-    foreach ($file in Get-ChildItem -LiteralPath $panelPayload -File -Recurse) {
-        $name = $file.FullName.Substring($panelPayload.Length + 1)
         $hashes = if ($previousPanels.ContainsKey($name)) { @($previousPanels[$name]) } else { @() }
-        Add-Payload (Join-Path $panelsRelative $name) -KeepExisting:($name -eq 'config.toml') -ReplaceHash @($hashes)
+        $panelTarget = Join-Path $game $relative
+        if ($RepairPanels -and [IO.File]::Exists($panelTarget)) {
+            # Explicit repair may replace damaged managed files. The normal
+            # transaction backs up originals and checks for concurrent changes.
+            $currentHash = Get-Sha256 $panelTarget
+            if ($name -eq 'config.toml' -and $currentHash -notin $hashes -and (Test-PanelConfig (Read-StatusText $panelTarget))) { continue }
+            $hashes = @($currentHash)
+        }
+        Add-Payload $relative -KeepExisting:($name -eq 'config.toml' -and !$RepairPanels) -ReplaceHash @($hashes) -RequiredHash $panelFiles[$name]
+    }
+    if (!$RepairPanels -and [IO.File]::Exists($panelConfig) -and !(Test-PanelConfig (Read-StatusText $panelConfig))) {
+        $panelDisabled = $true
+        Write-Warning 'The existing panel is disabled or its DLL entry is invalid. Use Repair and enable panels.'
+        Write-GuiEvent 'panel_disabled' $null
     }
     $priorityNames = @(foreach ($name in @('Diva Native DLSS', 'Diva Physics Timing', 'Diva Mod Panels')) {
         $selected = ($name -eq 'Diva Mod Panels') -or ($dlss -and $name -eq 'Diva Native DLSS') -or
             ($physics -and $name -eq 'Diva Physics Timing')
-        if ($selected -and (Test-ModEnabled (Join-Path 'mods' $name))) { $name }
+        if ($name -eq 'Diva Mod Panels') {
+            if (!$panelDisabled) { $name }
+        } elseif ($selected -and (Test-ModEnabled (Join-Path 'mods' $name))) { $name }
     })
     Add-LoaderPriority $priorityNames
 
@@ -650,7 +691,7 @@ try {
         Write-Host "Updated $($replaced.Count) files from a previous version. Backups:"
         $replaced | ForEach-Object { Write-Host "  $($_.Backup)" }
     }
-    Write-Host 'Launch from DMM. In the game press Ctrl+F8 for the shared settings panel.'
+    if (!$panelDisabled) { Write-Host 'Launch from DMM. In the game press Ctrl+F8 for the shared settings panel.' }
     if ($dlss) { Write-Host 'Open Neural Rendering in the shared panel to control DLAA, NR and their shortcuts.' }
     if ($nrImported) { Write-Host "Verified neural rendering runtime $($nr.Version) is ready. Use only one neural rendering path." }
     if ($physics) {

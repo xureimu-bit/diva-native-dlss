@@ -14,6 +14,7 @@ $wpf = Join-Path $framework 'WPF'
 $references = @(
     (Join-Path $framework 'System.dll')
     (Join-Path $framework 'System.Core.dll')
+    (Join-Path $framework 'System.IO.Compression.dll')
     (Join-Path $framework 'System.Xaml.dll')
     (Join-Path $framework 'System.Windows.Forms.dll')
     (Join-Path $framework 'System.Web.Extensions.dll')
@@ -32,5 +33,7 @@ foreach ($name in @('stage.png', 'dlaa-card.png', 'physics-card.png')) {
 }
 $arguments += Join-Path $PSScriptRoot 'Installer.cs'
 $arguments += Join-Path $PSScriptRoot 'RenderingStatusDialog.cs'
+$arguments += Join-Path $PSScriptRoot 'ReleaseUpdate.cs'
+$arguments += Join-Path $PSScriptRoot 'UpdateDialog.cs'
 & $compiler @arguments
 if ($LASTEXITCODE -ne 0) { throw "GUI build failed (csc $LASTEXITCODE)." }

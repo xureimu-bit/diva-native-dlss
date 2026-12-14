@@ -283,6 +283,10 @@
       <TextBlock x:Name="StepText3" Text="完成" Canvas.Left="752" Canvas.Top="111" Width="236"
                  FontSize="34" FontWeight="Bold" FontStyle="Italic" TextAlignment="Center"/>
 
+      <Button x:Name="UpdateButton" Canvas.Left="1240" Canvas.Top="102" Width="250" Height="62"
+              Content="检查更新" Style="{StaticResource WideAngleButton}" FontSize="27"
+              Foreground="{StaticResource Ink}" Background="White" BorderBrush="#0A5A78"
+              ToolTip="查看 GitHub 上的整合包版本与更新说明"/>
       <TextBlock x:Name="Headline" Canvas.Left="90" Canvas.Top="218" Width="878" FontSize="74"
                  FontWeight="Black" FontStyle="Italic" Text="选择要安装的模组"/>
 
@@ -308,7 +312,7 @@
                     AutomationProperties.Name="Diva Physics Timing" IsChecked="True">
             <StackPanel>
               <TextBlock Text="Diva Physics Timing" FontFamily="Segoe UI" FontSize="44" FontWeight="Black" FontStyle="Italic"/>
-              <TextBlock Text="服装物理 30 Hz · 头发沿用游戏设置" FontSize="26" Foreground="#285168" Margin="2,5,0,0"/>
+              <TextBlock x:Name="PhysicsDescription" Text="服装物理 30 Hz · 头发沿用游戏设置" FontSize="26" Foreground="#285168" Margin="2,5,0,0"/>
             </StackPanel>
           </CheckBox>
           <Image x:Name="DlaaArt" Width="253" Height="124" Canvas.Left="661" Canvas.Top="14"
@@ -391,7 +395,7 @@
             <TextBlock Text="快捷工具" FontSize="22" FontWeight="Black" Foreground="#18455C"/>
           </StackPanel>
 
-          <Button x:Name="PanelSetupButton" Content="安装／修复面板" Height="56" Margin="0,0,0,10"
+          <Button x:Name="PanelSetupButton" Content="修复并启用面板" Height="56" Margin="0,0,0,10"
                   FontSize="24" Style="{StaticResource WideAngleButton}"
                   Foreground="{StaticResource Ink}" Background="#FFFFFF" BorderBrush="#0A5A78"
                   Visibility="Collapsed"/>

@@ -21,7 +21,7 @@ using Path = System.Windows.Shapes.Path;
 [assembly: AssemblyDescription("简体中文模组安装器，适用于 Steam 版 Project DIVA Mega Mix+")]
 [assembly: AssemblyVersion("1.4.0.0")]
 [assembly: AssemblyFileVersion("1.4.0.5")]
-[assembly: AssemblyInformationalVersion("1.4.0-rc.5.1")]
+[assembly: AssemblyInformationalVersion("1.4.0-rc.5.2")]
 
 internal sealed class SetupEvent
 {
@@ -74,11 +74,13 @@ internal static class InstallerBackend
     private static readonly string Script = System.IO.Path.Combine(PackageFolder, "Install.ps1");
 
     public static Task<SetupResult> Run(string folder, string components, Action<SetupEvent> onEvent,
-                                        string neuralRuntime = null, bool uninstall = false)
+                                        string neuralRuntime = null, bool uninstall = false, bool repair = false)
     {
         string mode = components == null ? " -Inspect" : " -GuiOutput -Components " + components;
         if (uninstall)
             mode += " -Uninstall";
+        else if (repair)
+            mode += " -RepairPanels";
         else if (components != null && !string.IsNullOrEmpty(neuralRuntime))
             mode += " -SkipInvalidNeuralRuntime";
         return Task.Run(() => RunProcess(folder, mode, onEvent, neuralRuntime));
@@ -174,7 +176,7 @@ internal sealed class Installer
 {
     private readonly Window window;
     private readonly Button browse, primary, back, details, openFolder, close, uninstallButton, checkStatus, panelSetup;
-    private readonly Button chooseNeural, clearNeural;
+    private readonly Button chooseNeural, clearNeural, updateButton;
     private readonly CheckBox dlaa, physics;
     private readonly TextBlock headline, pathTitle, pathText, status, locationHelp, primaryText;
     private readonly TextBlock dlaaDescription, finishTitle, finishInstructions, finishWarnings;
@@ -191,7 +193,8 @@ internal sealed class Installer
     private string backupFolder = "";
     private string neuralFileState = "missing";
     private string skippedNeural = "";
-    private bool validGame, detected, hasLoader, scanning = true, installing, checkingNeural, defaultsSet;
+    private bool validGame, detected, hasLoader, scanning = true, installing, checkingNeural;
+    private bool installedDlaa, installedPhysics;
     private bool hasDlaa, hasPhysics, removing, uninstallFinished;
     private readonly Brush ink, pink, error, statusInk;
 
@@ -215,6 +218,11 @@ internal sealed class Installer
         uninstallButton = Find<Button>("UninstallButton");
         checkStatus = Find<Button>("CheckStatusButton");
         panelSetup = Find<Button>("PanelSetupButton");
+        updateButton = Find<Button>("UpdateButton");
+        updateButton.Click += (sender, args) => {
+            if (!Busy && new UpdateDialog(window, validGame ? gameFolder : null).ShowDialog() == true)
+                window.Close();
+        };
         neuralPanel = Find<FrameworkElement>("NeuralPanel");
         neuralSelection = Find<TextBlock>("NeuralSelection");
         chooseNeural = Find<Button>("ChooseNeuralButton");
@@ -249,7 +257,13 @@ internal sealed class Installer
         back.Click += (sender, args) => GoBack();
         details.Click += (sender, args) => ShowDetails();
         uninstallButton.Click += (sender, args) => ApplyChanges(true);
-        checkStatus.Click += (sender, args) => new RenderingStatusDialog(window, gameFolder).ShowDialog();
+        checkStatus.Click += (sender, args) => {
+            var dialog = new RenderingStatusDialog(window, gameFolder);
+            if (dialog.ShowDialog() == true) {
+                page = 2;
+                ApplyChanges(false, true);
+            }
+        };
         panelSetup.Click += (sender, args) => ApplyChanges(false, true);
         openFolder.Click += (sender, args) =>
         {
@@ -273,7 +287,10 @@ internal sealed class Installer
         };
         window.Closing += (sender, args) => args.Cancel = installing;
         window.PreviewKeyDown += OnKeyDown;
-        window.Loaded += (sender, args) => Inspect(null, true);
+        window.Loaded += (sender, args) => {
+            var command = Environment.GetCommandLineArgs();
+            Inspect(command.Length == 3 && command[1] == "--game" ? command[2] : null, true);
+        };
         Refresh();
     }
 
@@ -306,6 +323,7 @@ internal sealed class Installer
     private void Refresh()
     {
         bool busy = Busy;
+        updateButton.IsEnabled = !busy;
         for (int i = 0; i < stepShapes.Length; i++)
         {
             bool active = i + 1 == page;
@@ -349,9 +367,11 @@ internal sealed class Installer
         status.Text = page == 3 ? "" : message.Length > 0 ? message :
                       validGame && !hasLoader ? "请先用 DMM 安装 DivaModLoader，才能在游戏中加载模组。" : "";
         status.Foreground = log.Length > 0 ? error : statusInk;
+        bool upgrade = (installedDlaa || installedPhysics) &&
+            (dlaa.IsChecked != true || installedDlaa) && (physics.IsChecked != true || installedPhysics);
         primaryText.Text = installing ? (removing ? "正在卸载" : "正在安装") :
                            page == 1 ? (validGame ? "下一步" : "选择目录") :
-                           page == 2 ? "开始安装" : uninstallFinished ? "重新安装" : "关闭";
+                           page == 2 ? (upgrade ? "更新所选" : "开始安装") : uninstallFinished ? "重新安装" : "关闭";
         openFolder.Content = backupFolder.Length > 0 ? "打开备份目录" : "打开游戏目录";
         AutomationProperties.SetName(primary, primaryText.Text);
 
@@ -363,6 +383,17 @@ internal sealed class Installer
         close.IsEnabled = !installing;
         primary.IsEnabled = !busy && (page != 2 || (validGame &&
                             (dlaa.IsChecked == true || physics.IsChecked == true)));
+    }
+
+    private static string BinaryDescription(string state, string fallback)
+    {
+        switch (state)
+        {
+            case "upgrade": return "有可用更新 · 保留原设置";
+            case "same": return "已安装 · 主文件与本包一致";
+            case "unknown": return "版本未识别 · 不自动覆盖";
+            default: return fallback;
+        }
     }
 
     private async void Inspect(string folder, bool initial)
@@ -378,6 +409,8 @@ internal sealed class Installer
             if (result.ExitCode != 0 || data == null)
                 throw new InvalidOperationException(result.Log.Trim());
 
+            if (!string.Equals(gameFolder, data.Text("GamePath"), StringComparison.OrdinalIgnoreCase))
+                neuralRuntime = selectedNeuralVersion = skippedNeural = "";
             gameFolder = data.Text("GamePath");
             suggestedFolder = data.FirstPath();
             validGame = data.Flag("Valid");
@@ -391,12 +424,20 @@ internal sealed class Installer
                 message = "此文件夹中找不到 DivaMegaMix.exe，请重新选择。";
             else if (!validGame && suggestedFolder.Length > 0)
                 message = "检测到多个 Steam 安装目录，请选择要安装的游戏。";
-            if (!defaultsSet)
+            installedDlaa = data.Text("DlaaBinary") != "absent" && hasDlaa;
+            installedPhysics = data.Text("PhysicsBinary") != "absent" && hasPhysics;
+            if (validGame)
             {
                 bool rtx = data.Flag("Rtx");
-                dlaa.IsChecked = rtx;
-                dlaaDescription.Text = rtx ? "原生分辨率抗锯齿 · 需要 RTX 显卡" : "未检测到 RTX · 默认不勾选";
-                defaultsSet = true;
+                bool existing = installedDlaa || installedPhysics;
+                dlaa.IsChecked = existing ? installedDlaa : rtx;
+                physics.IsChecked = existing ? installedPhysics : true;
+                dlaaDescription.Text = BinaryDescription(data.Text("DlaaBinary"),
+                    rtx ? "原生分辨率抗锯齿 · 需要 RTX 显卡" : "未检测到 RTX · DLAA 需要 RTX 显卡");
+                Find<TextBlock>("PhysicsDescription").Text = BinaryDescription(data.Text("PhysicsBinary"), "服装物理 30 Hz · 头发沿用游戏设置");
+                if (existing && hasLoader)
+                    message = data.Text("PanelBinary") == "upgrade" ? "统一面板可随模组一起更新。请先退出游戏，再点「更新所选」。" :
+                        "已勾选当前安装的模组。更新保留现有设置，请先退出游戏。";
             }
             page = validGame ? 2 : 1;
         }
@@ -554,6 +595,11 @@ internal sealed class Installer
 
         string selection = panelsOnly ? "Diva Mod Panels" : installDlaa ? (installPhysics ? "Diva Native DLSS · Diva Physics Timing" : "Diva Native DLSS")
                                        : "Diva Physics Timing";
+        if (panelsOnly && MessageBox.Show(window,
+            "将用本包的文件修复 Ctrl+F8 面板，启用它并补齐加载顺序。损坏或停用的面板配置将恢复默认，替换前会备份原文件。\n\n" +
+            "请先退出游戏和面板。渲染、调色和物理设置会保留。\n\n" + gameFolder,
+            "修复并启用面板", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
         if (uninstall && MessageBox.Show(window,
             "将以下模组和配置移至游戏目录下的备份文件夹：\n\n" + selection +
             "\n\n" + gameFolder + "\n\n重新安装会生成默认配置。请先退出游戏。",
@@ -583,7 +629,7 @@ internal sealed class Installer
                         : update.Code == "uninstall" ? "正在将所选模组移至备份目录…" : "正在写入选中的模组…";
                     Refresh();
                 }));
-            }, !uninstall && installDlaa ? neuralRuntime : null, uninstall);
+            }, !uninstall && installDlaa ? neuralRuntime : null, uninstall, panelsOnly);
 
             var success = result.Last(uninstall ? "uninstalled" : "success");
             if (result.ExitCode == 0 && success != null && uninstall)
@@ -602,7 +648,10 @@ internal sealed class Installer
             {
                 int added = success.Count("Added") + success.Count("Updated");
                 page = 3;
-                finishHeadline = panelsOnly ? "面板已就绪" : added == 0 ? "所选模组已安装" : "安装完成";
+                bool updated = installDlaa && installedDlaa || installPhysics && installedPhysics;
+                installedDlaa |= installDlaa;
+                installedPhysics |= installPhysics;
+                finishHeadline = panelsOnly ? "面板已启用" : added == 0 ? "所选模组已安装" : updated ? "更新完成" : "安装完成";
                 finishTitle.Text = selection;
                 string instructions = "从 DMM 启动游戏，按 Ctrl+F8 打开模组面板。";
                 if (installDlaa)
@@ -628,6 +677,10 @@ internal sealed class Installer
                     neuralFileState = success.Text("NeuralFileState");
                     if (neuralFileState == "invalid" || neuralFileState == "unreadable")
                         warnings.Add("现有神经渲染运行库校验失败。可选入兼容的 DLL 并重新安装来修复。");
+                }
+                if (result.Last("panel_disabled") != null) {
+                    finishHeadline = "面板待启用";
+                    finishInstructions.Text = "面板仍停用或加载项异常。点击「检查是否生效」，选择「修复并启用面板」。";
                 }
                 if (result.Last("loader_disabled") != null)
                     warnings.Add("游戏配置已停用 DivaModLoader，请在启动前重新启用。");
@@ -675,7 +728,9 @@ internal sealed class Installer
                                                    "游戏使用自定义模组目录，请将安装包 payload\\mods 中的所选模组手动复制过去。";
             case "target_blocked": return "目标路径被链接、文件或目录占用。请查看详情。";
             case "missing_payload": return "安装包文件不完整，请重新解压整个 ZIP 后再试。";
-            case "different_version": return "已安装不同版本的同名模组。请先备份并移出旧版，再重试。";
+            case "different_version": return failure.Text("Target").StartsWith(@"mods\Diva Mod Panels\", StringComparison.OrdinalIgnoreCase)
+                ? "检测到不同版本的面板文件。可先点「修复并启用面板」，再更新模组。"
+                : "已安装不同版本的同名模组。请先备份并移出旧版，再重试。";
             case "invalid_priority": return "无法读取游戏的加载顺序。请打开 DMM 刷新模组，再试一次。";
             case "panels_need_mod": return "请先安装 Diva Native DLSS 或 Diva Physics Timing。";
             case "download_failed": return "下载 NVIDIA 运行库失败。请检查网络后重试，或按说明手动安装。";

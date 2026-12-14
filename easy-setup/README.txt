@@ -1,7 +1,7 @@
-Diva Mods 简中整合安装包 1.4.0-rc.5.1
+Diva Mods 简中整合安装包 1.4.0-rc.5.2
 适用于 Steam 版 Hatsune Miku: Project DIVA Mega Mix+（Windows x64）
 包含 Diva Native DLSS 0.2.13 修订版、Diva Physics Timing 0.1.18 修订版和 Diva Mod Panels 0.1.8。
-从 rc.5 升级请勾选两个模组，再点「开始安装」。只修复面板不会更新模组。
+升级时安装器会自动勾选已安装的模组。退出游戏后点「更新所选」即可。
 若 ReShade 使用自定义插件目录，请将 payload\DivaPhysicsControls.addon64 同步更新到该目录。
 
 安装
@@ -11,7 +11,20 @@ Diva Mods 简中整合安装包 1.4.0-rc.5.1
    如果未找到，选择包含 DivaMegaMix.exe 的文件夹。
 3. 勾选要安装的模组，点击「开始安装」。安装器会同时安装面板并登记加载顺序。
    从 DMM 启动游戏，在窗口或无边框模式中按 Ctrl+F8 打开或收起面板。
-4. 已装本体的玩家点「安装／修复面板」，可更新面板和登记加载顺序。
+4. 如果 Ctrl+F8 没反应，点「检查是否生效」查看面板状态。
+
+更新和修复
+
+- 右上角「检查更新」会查询 GitHub 上的整合包，包含预发布版。平时不会自动检查。
+  确认后下载并校验整合包，解压到 %LOCALAPPDATA%\DivaMods\Updates 下的独立目录。
+  新安装器会沿用已选游戏目录，确认后再点「更新所选」。未发布的版本不会降级。
+- 当前包可离线更新已安装模组。若提示版本未识别，先核对文件来源和版本。
+  首次安装 DLAA 若缺少 nvngx_dlss.dll，仍需联网下载或自行准备运行库。
+- 普通升级保留现有配置及停用状态。选择「修复并启用面板」才会主动启用面板，
+  补齐加载顺序并替换不匹配的面板文件。请先关闭游戏和独立面板。
+  被替换的文件会在原位置保留 .before-diva-setup-*.bak 备份。
+- 检测到面板进程只表示进程在运行。请在窗口或无边框模式下让游戏保持前台，
+  再按 Ctrl+F8。面板启动日志在 mods\Diva Mod Panels\DivaModPanels.log。
 
 统一设置面板
 
@@ -29,7 +42,7 @@ Diva Mods 简中整合安装包 1.4.0-rc.5.1
 
 16:10 和超宽屏可以先保留原分辨率。0.2.13 会识别居中的 16:9 场景，
 处理时避开上下或左右的黑边。若要更新这项修复，请选中 Diva Native DLSS
-并点「开始安装」。只修复面板不会更新渲染插件。已经导入的兼容运行库可以留用。
+并点「更新所选」或「开始安装」。只修复面板不会更新渲染插件。已经导入的兼容运行库可以留用。
 若仍未生效，请保留这次播放后的 mods\Diva Native DLSS\DivaNativeDLSS.log。
 
 卸载和重装
@@ -50,7 +63,7 @@ Diva Mods 简中整合安装包 1.4.0-rc.5.1
 - 选择 DLAA 且游戏目录缺少 nvngx_dlss.dll 时，安装器会从 NVIDIA 官方 GitHub
   下载 310.2.1（约 47 MiB），并核对 SHA-256。也可手动从下方 NVIDIA 链接下载
   Windows x64 的 nvngx_dlss.dll，放在 DivaMegaMix.exe 旁。
-- 安装器支持从已验证的 0.2.4 至 0.2.12 构建升级，保留 settings.ini 和 color.ini。其他已安装版本
+- 安装器支持从已验证的 0.2.4 至 0.2.13 构建升级，保留 settings.ini 和 color.ini。其他已安装版本
   需要先备份并移出。已有普通 DLSS 运行库会继续使用。
 
 可选的内置神经渲染
@@ -103,7 +116,8 @@ nvngx_dlssnr.dll。安装器会校验并导入到 mods\Diva Native DLSS\nr-runti
 - 命令行入口仍是 Install.cmd。使用 -GamePath "游戏目录" 指定路径，
   -Components Physics 或 -Components DLAA 分别安装单项。
   安装 DLAA 时可加 -NeuralRuntimePath "兼容的运行库路径" 导入神经渲染运行库。
-- -Components Panels 只安装或修复统一面板。加 -Uninstall 可卸载指定组件，
+- -Components Panels 只安装或更新统一面板，保留停用状态。
+  -Components Panels -RepairPanels 会修复并启用面板。加 -Uninstall 可卸载指定组件，
   省略 -Components 则卸载两项本体和面板。
 - 若游戏使用自定义模组目录，可从 payload\mods 手动复制所选模组到对应目录。
 - 在 DMM 取消勾选可临时停用模组。若使用自定义模组目录，请从该目录手动移出模组。

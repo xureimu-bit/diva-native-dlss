@@ -19,6 +19,7 @@ PHYSICS_VERSION = "0.1.18"
 SETUP_FILES = (
     "Install.cmd", "Install.ps1", "RenderingStatus.ps1", "README.txt", "RELEASE_NOTES.md",
     "gui/Build.ps1", "gui/Installer.cs", "gui/Installer.xaml", "gui/RenderingStatusDialog.cs",
+    "gui/ReleaseUpdate.cs", "gui/UpdateDialog.cs",
     "gui/ModSettingsTheme.xaml", "gui/art/stage.png", "gui/art/dlaa-card.png", "gui/art/physics-card.png",
 )
 PANEL_FILES = (
@@ -56,7 +57,7 @@ def add_physics(files: dict[str, bytes], release: Path) -> None:
             preset, count = re.subn(pattern, setting + b"=" + new, preset)
             if count != 1:
                 raise ValueError(f"Unexpected default in physics.ini: {setting.decode('ascii')}")
-        files["payload/" + module + "physics.ini"] = preset
+        files["payload/" + module + "physics.ini"] = preset.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
             files["licenses/diva-physics-timing/" + name] = bundle.read(name)
         for name in PHYSICS_LICENSES:
@@ -70,7 +71,7 @@ def collect(args: argparse.Namespace) -> dict[str, bytes]:
 
     native = "mods/Diva Native DLSS/"
     for name in ("config.toml", "settings.ini"):
-        files["payload/" + native + name] = (REPO / "dist" / native / name).read_bytes()
+        files["payload/" + native + name] = (REPO / "dist" / native / name).read_bytes().replace(b"\r\n", b"\n")
     require_version(files["payload/" + native + "config.toml"], NATIVE_VERSION, "native renderer")
     renderer = (args.render_build / "Release/DivaNativeDLSS.dll").read_bytes()
     if f"DivaNativeDLSS {NATIVE_VERSION} ".encode("ascii") not in renderer:

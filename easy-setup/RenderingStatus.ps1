@@ -3,11 +3,117 @@ function Read-StatusText([string] $Path) {
     return ''
 }
 
+function Get-TomlRoot([string] $Toml) {
+    $header = [regex]::Match($Toml, '(?m)^[ \t]*\[[^\r\n]*\][ \t]*(?:#[^\r\n]*)?\r?$')
+    if ($header.Success) { return $Toml.Substring(0, $header.Index) }
+    return $Toml
+}
+
 function Get-EnabledSetting([string] $Toml) {
     # DMM and DML write enabled as a top-level TOML key.
-    $root = ($Toml -split '(?m)^\s*\[', 2)[0]
+    $root = Get-TomlRoot $Toml
     if ($root -match '(?m)^[ \t]*enabled[ \t]*=[ \t]*(true|false)[ \t]*(?:#[^\r\n]*)?\r?$') { return $Matches[1] }
     return 'unknown'
+}
+
+function Test-PanelConfig([string] $Text) {
+    $root = Get-TomlRoot $Text
+    return (Get-EnabledSetting $root) -eq 'true' -and
+        $root -match '(?m)^[ \t]*dll[ \t]*=[ \t]*\[\s*["'']DivaModPanels\.dll["'']\s*,?\s*\][ \t]*(?:#[^\r\n]*)?\r?$'
+}
+
+function Get-PanelManifest {
+    $manifest = Join-Path $PSScriptRoot 'SHA256SUMS.txt'
+    $files = @{}
+    foreach ($line in (Read-StatusText $manifest) -split '\r?\n') {
+        if ($line -match '^([0-9a-f]{64})  payload/mods/Diva Mod Panels/(.+)$') {
+            $key = $Matches[2].Replace('/', '\')
+            $value = $Matches[1]
+            if ($key -notmatch '^(?:(?:ui\\(?:fonts\\)?|licenses\\))?[a-z0-9][a-z0-9 ._-]*[a-z0-9]$' -or
+                $files.ContainsKey($key)) { Stop-Setup 'missing_payload' 'Invalid panel file in SHA256SUMS.txt.' }
+            $files[$key] = $value
+        }
+    }
+    foreach ($required in @('config.toml','DivaModPanels.dll','Diva Mod Settings.exe','WebView2Loader.dll',
+                            'Microsoft.Web.WebView2.Core.dll','ui\index.html','ui\panel.js','ui\panel.css','ui\fonts.css')) {
+        if (!$files.ContainsKey($required)) { Stop-Setup 'missing_payload' "Missing checksum for $required." }
+    }
+    return $files
+}
+
+function Get-WebViewState {
+    $id = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    foreach ($path in @("HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\$id", "HKEY_CURRENT_USER\SOFTWARE\$id")) {
+        try {
+            $version = [version]'0.0'
+            if ([version]::TryParse([string][Microsoft.Win32.Registry]::GetValue($path, 'pv', ''), [ref]$version) -and
+                $version -gt [version]'0.0.0.0') { return 'present' }
+        } catch { return 'unknown' }
+    }
+    return 'missing'
+}
+
+function Get-PanelSession([string] $Folder, $Session) {
+    if ($Session.State -ne 'running') { return $Session.State }
+    $log = Get-CurrentLog (Join-Path $Folder 'DivaModPanels.log') $Session.StartUtc ("^\[game " + $Session.GamePid + "\] ")
+    if ($log.Session -ne 'current') { return $log.Session }
+    if ($log.Text -match 'WebView2') { return 'webview_error' }
+    if ($log.Text -match 'missing; Win32 error|failed') { return 'launch_failed' }
+    if ($log.Text -notmatch 'settings (?:prewarmed|process started) (\d+)') { return 'starting' }
+    $panelPid = [int]$Matches[1]
+    $process = Get-Process -Id $panelPid -ErrorAction SilentlyContinue
+    if (!$process) { return 'exited' }
+    try {
+        $started = [datetime]::MinValue
+        $file = [DivaSetupProcessQuery]::Read($panelPid, [ref]$started)
+        if (!$file) { return 'inaccessible' }
+        if ($started -lt $Session.StartUtc -or $file -ne (Join-Path $Folder 'Diva Mod Settings.exe')) { return 'exited' }
+        # Process creation alone cannot prove that the WebView has painted.
+        return 'process_alive'
+    } finally { $process.Dispose() }
+}
+
+function Add-PanelStatus($Report, [string] $Game, [string] $LoaderText, $Session) {
+    $folder = Join-Path $Game 'mods\Diva Mod Panels'
+    $Report.PanelFiles = 'missing'
+    $Report.PanelSession = 'unchecked'
+    $Report.PanelConfig = 'missing'
+    $Report.PanelDetail = ''
+    $Report.WebView = Get-WebViewState
+    if (![IO.Directory]::Exists($folder)) { return }
+    try {
+        $manifest = Get-PanelManifest
+        $Report.PanelFiles = 'present'
+        $firstDifference = ''
+        foreach ($name in ($manifest.Keys | Sort-Object)) {
+            $path = Join-Path $folder $name
+            if (![IO.File]::Exists($path)) {
+                $Report.PanelFiles = 'incomplete'
+                $Report.PanelDetail = $name
+                break
+            }
+            if ($name -ne 'config.toml' -and !$firstDifference -and (Get-Sha256 $path) -ne $manifest[$name]) {
+                $firstDifference = $name
+            }
+        }
+        if ($firstDifference -and $Report.PanelFiles -eq 'present') {
+            $Report.PanelFiles = 'different'
+            $Report.PanelDetail = $firstDifference
+        }
+        $config = Read-StatusText (Join-Path $folder 'config.toml')
+        if ((Get-EnabledSetting $config) -eq 'false') { $Report.PanelConfig = 'disabled' }
+        elseif (!(Test-PanelConfig $config)) { $Report.PanelConfig = 'invalid' }
+        else {
+            $priority = Get-LoaderPriority $LoaderText
+            $Report.PanelConfig = if ($priority -and 'Diva Mod Panels' -notin $priority.Names) { 'unlisted' } else { 'enabled' }
+        }
+        $Report.PanelSession = Get-PanelSession $folder $Session
+    } catch {
+        $Report.PanelSession = 'inaccessible'
+        if ($_.Exception.Data['Code'] -eq 'missing_payload') { $Report.PanelFiles = 'package_error' }
+        elseif ($_.Exception.Data['Code'] -eq 'invalid_priority') { $Report.PanelConfig = 'invalid_priority' }
+        else { $Report.PanelFiles = 'unknown' }
+    }
 }
 
 function Read-SessionLog([string] $Path, [string] $StartPattern) {
@@ -124,6 +230,7 @@ function Get-RenderingStatus([string] $Game) {
     if ($report.PhysicsInstallation -eq 'missing') { $report.Physics = 'unknown' }
 
     $gameSession = Find-GameSession $Game
+    Add-PanelStatus $report $Game $loaderConfig $gameSession
     if ($gameSession.State -ne 'running') {
         $report.Session = $report.PhysicsSession = $gameSession.State
         return $report

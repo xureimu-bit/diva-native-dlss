@@ -8,6 +8,8 @@ internal sealed class RenderingStatusDialog : Window
     private readonly StackPanel rows = new StackPanel();
     private readonly TextBlock guidance = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
     private readonly Button refresh = new Button { Name = "RefreshStatusButton", Content = "重新检查", MinWidth = 108, IsDefault = true };
+    private readonly Button repair = new Button { Name = "RepairPanelButton", Content = "修复并启用面板", MinWidth = 144, IsEnabled = false };
+    private readonly TextBlock panelHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Brush ink;
 
     public RenderingStatusDialog(Window owner, string gameFolder)
@@ -15,7 +17,8 @@ internal sealed class RenderingStatusDialog : Window
         this.gameFolder = gameFolder;
         Owner = owner;
         Title = "检查是否生效";
-        Width = 560;
+        Width = 600;
+        MaxHeight = SystemParameters.WorkArea.Height - 32;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
@@ -28,10 +31,20 @@ internal sealed class RenderingStatusDialog : Window
         var content = new StackPanel { Margin = new Thickness(23) };
         content.Children.Add(new TextBlock { Text = "模组运行状态", FontSize = 23, FontWeight = FontWeights.Bold, Foreground = ink });
         content.Children.Add(new TextBlock { Text = gameFolder, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = gameFolder, Margin = new Thickness(0, 4, 0, 12) });
-        content.Children.Add(rows);
+        content.Children.Add(new ScrollViewer {
+            Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = System.Math.Max(120, MaxHeight - 335)
+        });
+        panelHint.Foreground = new SolidColorBrush(Color.FromRgb(0, 96, 119));
+        content.Children.Add(panelHint);
         content.Children.Add(guidance);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
         refresh.Padding = new Thickness(8, 5, 8, 5);
+        repair.Style = (Style)owner.Resources["WideAngleButton"];
+        repair.FontSize = 15;
+        repair.Margin = new Thickness(0, 0, 10, 0);
+        repair.Click += (sender, args) => DialogResult = true;
+        actions.Children.Add(repair);
         actions.Children.Add(refresh);
         actions.Children.Add(new Button { Content = "关闭", MinWidth = 75, IsCancel = true,
                                           Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(8, 0, 0, 0) });
@@ -44,7 +57,7 @@ internal sealed class RenderingStatusDialog : Window
     private void AddRow(string label, string value)
     {
         var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(204) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(new TextBlock { Text = label, Foreground = ink, FontWeight = FontWeights.SemiBold });
         var text = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
@@ -56,6 +69,8 @@ internal sealed class RenderingStatusDialog : Window
     private async void Check()
     {
         refresh.IsEnabled = false;
+        repair.IsEnabled = false;
+        panelHint.Text = "";
         rows.Children.Clear();
         guidance.Text = "正在读取游戏状态…";
         try
@@ -88,6 +103,31 @@ internal sealed class RenderingStatusDialog : Window
                     AddRow("物理修正", physics == "active" ? "本次已执行物理修正" :
                         physics == "off" ? "使用游戏原生物理" : FrameStatus(status, "Physics", "PhysicsSession"));
                 }
+            }
+            if (status.Text("Loader") != "custom") {
+                string detail = status.Text("PanelDetail");
+                string files = status.Text("PanelFiles");
+                string config = status.Text("PanelConfig");
+                string session = status.Text("PanelSession");
+                string webView = status.Text("WebView");
+                AddRow("Ctrl+F8 面板", StatusText(files) + (detail.Length > 0 ? " · " + detail : ""));
+                if (files != "missing")
+                    AddRow("面板加载", StatusText(config) + " · " + StatusText(session));
+                AddRow("WebView2", webView == "present" ? "已检测到运行库" : webView == "missing" ? "未检测到运行库" : "无法确认");
+                bool core = status.Text("Installation") == "present" || status.Text("PhysicsInstallation") == "present";
+                repair.IsEnabled = core && status.Text("Loader") != "missing" && files != "package_error" && config != "invalid_priority" &&
+                    (session == "not_running" || (session == "unchecked" && status.Text("Session") == "not_running" &&
+                     status.Text("PhysicsSession") == "not_running"));
+                if (files == "package_error") panelHint.Text = "请完整解压整合包后重新检查。";
+                else if (config == "invalid_priority") panelHint.Text = "加载顺序无法读取，请先用 DMM 刷新模组。";
+                else if (files != "present" || config != "enabled")
+                    panelHint.Text = "退出游戏后可修复并启用面板。文件版本不同时，请先检查整合包更新，避免降级。";
+                else if (webView == "missing" || session == "webview_error")
+                    panelHint.Text = "请安装或修复 Microsoft Edge WebView2 Runtime，重启游戏后再试。";
+                else if (session == "process_alive")
+                    panelHint.Text = "面板进程已启动。请在窗口或无边框模式下，让游戏保持前台并按 Ctrl+F8。";
+                else if (session == "no_log" || session == "exited" || session == "launch_failed")
+                    panelHint.Text = "请确认 DMM 已勾选 Diva Mod Panels。若仍打不开，请提供面板目录中的 DivaModPanels.log。";
             }
             guidance.Text = Guidance(status);
         }
@@ -162,6 +202,21 @@ internal sealed class RenderingStatusDialog : Window
         switch (status)
         {
             case "present": return "已安装";
+            case "enabled": return "已启用";
+            case "disabled": return "已停用";
+            case "unlisted": return "未加入加载顺序";
+            case "invalid": return "面板配置异常";
+            case "invalid_priority": return "加载顺序异常";
+            case "different": return "文件与本包不同";
+            case "package_error": return "整合包校验清单异常";
+            case "unchecked": return "未检查进程";
+            case "starting": return "启动器就绪";
+            case "not_running": return "游戏未运行";
+            case "no_log": return "本次未读到启动日志";
+            case "process_alive": return "进程运行中";
+            case "launch_failed": return "启动失败";
+            case "webview_error": return "界面初始化失败";
+            case "exited": return "进程已退出";
             case "incomplete": return "安装文件不完整";
             case "missing": return "未安装";
             case "true": return "已启用";
